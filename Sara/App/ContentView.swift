@@ -295,6 +295,7 @@ struct ContentView: View {
     private func applyWakeWord() {
         let speaker = speakerEntity.trimmingCharacters(in: .whitespaces)
         voice.onStopExternal = speaker.isEmpty ? nil : { Task { await home.stop(speaker) } }
+        voice.onPushToTalkEnd = { respond($0, spoken: true) }
         guard wakeEnabled, !home.saraAsleep else { voice.stopListening(); return }
         let word = wakeWord.trimmingCharacters(in: .whitespaces)
         Task {

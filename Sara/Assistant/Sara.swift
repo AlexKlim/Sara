@@ -46,6 +46,7 @@ import SwiftData
     static let conversationTools = try! JSONSerialization.jsonObject(with: Data(resource("ConversationTools", "json").utf8)) as! [[String: Any]]
     /// "This device is in the room ...", added when the device's room is set.
     static let roomPrompt = resource("RoomPrompt", "md")
+    static let languagePrompt = resource("LanguagePrompt", "md")
     /// The app paused "{player}" while Sara listens; and the note for a later phrase once that pause is over.
     static let musicPausedNote = resource("MusicPausedNote", "md")
     static let musicResumedNote = resource("MusicResumedNote", "md")
@@ -152,10 +153,12 @@ import SwiftData
             // Read for every phrase: Sara may have moved this device to another room mid-conversation.
             let room = defaults.string(forKey: "deviceRoom") ?? ""
             let roomNote = room.isEmpty ? "" : "\n\n" + Self.roomPrompt.replacingOccurrences(of: "{room}", with: room)
+            let language = Locale(identifier: SpeechLanguage.chosen).language.languageCode.flatMap { Locale(identifier: "en").localizedString(forLanguageCode: $0.identifier) }
+            let languageNote = SpeechLanguage.chosen.isEmpty ? "" : "\n\n" + Self.languagePrompt.replacingOccurrences(of: "{language}", with: language ?? SpeechLanguage.chosen)
             for _ in 0..<10 {
                 status = String(localized: "Thinking...")
                 let t = clock.now
-                let response = try await claude.stream(system: system + roomNote, tools: tools, messages: messages) { event in
+                let response = try await claude.stream(system: system + roomNote + languageNote, tools: tools, messages: messages) { event in
                     if turn.firstTextSeconds == nil, Self.isText(event) { turn.firstTextSeconds = (clock.now - started) / .seconds(1) }
                     self.handle(event, turn: turn)
                 }

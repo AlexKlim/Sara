@@ -322,7 +322,7 @@ import Foundation
             throw SaraError(String(localized: "Home Assistant has no text-to-speech engine"))
         }
         try await api.call("tts", "speak", ["entity_id": engine, "media_player_entity_id": speaker, "message": text,
-                                           "language": Locale.current.language.languageCode?.identifier ?? "en"])
+                                           "language": Locale(identifier: SpeechLanguage.code).language.languageCode?.identifier ?? "en"])
     }
 
     private func platform(of entity: String) async -> String? {

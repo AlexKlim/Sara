@@ -1,3 +1,4 @@
+import Speech
 import SwiftData
 import SwiftUI
 
@@ -14,12 +15,15 @@ struct SettingsView: View {
     @AppStorage("wakeEnabled") private var wakeEnabled = true
     @AppStorage("wakeWord") private var wakeWord = ""
     @AppStorage("followUpSeconds") private var followUpSeconds = 20.0
+    @AppStorage("language") private var language = ""
+    @AppStorage("voiceEngine") private var voiceEngine = ""
     @AppStorage("nightEnabled") private var nightEnabled = PowerSaver.isWallPanel
     @AppStorage("nightStart") private var nightStart = 23
     @AppStorage("nightEnd") private var nightEnd = 10
     @State private var apiKey = Keychain.get("anthropicKey")
     @State private var haToken = Keychain.get("haToken")
     @State private var yandexToken = Keychain.get("yandexToken")
+    @State private var googleKey = Keychain.get("googleTTSKey")
     @State private var yandexStatus: String?
     @State private var section: SettingsSection? = .assistant
     @State private var home = Home()
@@ -54,6 +58,7 @@ struct SettingsView: View {
         .onChange(of: apiKey) { Keychain.set("anthropicKey", apiKey.trimmingCharacters(in: .whitespacesAndNewlines)) }
         .onChange(of: haToken) { Keychain.set("haToken", haToken.trimmingCharacters(in: .whitespacesAndNewlines)) }
         .onChange(of: yandexToken) { Keychain.set("yandexToken", yandexToken.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        .onChange(of: googleKey) { Keychain.set("googleTTSKey", googleKey.trimmingCharacters(in: .whitespacesAndNewlines)) }
         // Not a tap gesture: it would swallow the sidebar's row selection.
         .onChange(of: section) { PowerSaver.shared.activity() }
         .onChange(of: haURL) { CloudSettings.push("haURL") }
@@ -199,6 +204,21 @@ struct SettingsView: View {
                 Text("The microphone listens all the time, speech is recognized on this device. Say the word and the command together, e.g. \"Sara, turn on the light\".")
             }
             Section {
+                Picker("Language", selection: $language) {
+                    Text("Same as the device").tag("")
+                    ForEach(Self.languages, id: \.self) { Text(verbatim: Locale.current.localizedString(forIdentifier: $0) ?? $0).tag($0) }
+                }
+                Picker("Voice", selection: $voiceEngine) {
+                    Text("This device").tag("")
+                    Text(verbatim: "Google").tag("google")
+                }
+                if voiceEngine == "google" {
+                    SecureField("Google Cloud API key", text: $googleKey)
+                }
+            } footer: {
+                Text("Sara listens and answers in this language, whatever the language of the app. Google voices sound more natural where this device's voices are poor. They need a Google Cloud API key with Text-to-Speech, the first million characters a month are free. Without the internet, Sara speaks with this device.")
+            }
+            Section {
                 EntityRow(title: "Speaker", home: home, domains: ["media_player"],
                           allows: { !Home.platformsWithoutSpeech.contains(home.platforms[$0] ?? "") },
                           selection: Binding(get: { speakerEntity.isEmpty ? nil : speakerEntity }, set: { speakerEntity = $0 ?? "" }))
@@ -213,6 +233,9 @@ struct SettingsView: View {
             await home.loadPlatforms()
         }
     }
+
+    private static let languages = SFSpeechRecognizer.supportedLocales().map { $0.identifier(.bcp47) }
+        .sorted { (Locale.current.localizedString(forIdentifier: $0) ?? $0) < (Locale.current.localizedString(forIdentifier: $1) ?? $1) }
 
     private var night: some View {
         Form {
