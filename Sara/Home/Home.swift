@@ -309,6 +309,12 @@ import Foundation
         guard let api else { throw SaraError("No Home Assistant address") }
         // A Yandex Station speaks text itself, in Alice's voice. Other players need a text-to-speech engine in HA.
         if await platform(of: speaker) == "yandex_station" {
+            var waited = 0
+            while attribute(speaker, "alice_state") == nil, waited < 30 {
+                try await Task.sleep(for: .milliseconds(100))
+                waited += 1
+            }
+            guard attribute(speaker, "alice_state") != nil else { throw SaraError("No local connection to \(speaker)") }
             try await api.call("media_player", "play_media", ["entity_id": speaker, "media_content_id": text, "media_content_type": "text"])
             return
         }
