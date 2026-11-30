@@ -228,6 +228,7 @@ import Speech
 
     func stopSpeaking() {
         speechToken += 1
+        googleQueue = nil
         synthesizer.stopSpeaking(at: .immediate)
         if engineReady {
             player.stop()
