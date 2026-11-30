@@ -2408,6 +2408,16 @@
         }
       }
     },
+    "Google Cloud API key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ API Google Cloud"
+          }
+        }
+      }
+    },
     "Heat" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2554,6 +2564,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Иконка (SF Symbol)"
+          }
+        }
+      }
+    },
+    "Language" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык"
           }
         }
       }
@@ -3124,6 +3144,16 @@
         }
       }
     },
+    "Same as the device" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как на устройстве"
+          }
+        }
+      }
+    },
     "Sara" : {
       "localizations" : {
         "ru" : {
@@ -3184,6 +3214,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сара думает"
+          }
+        }
+      }
+    },
+    "Sara listens and answers in this language, whatever the language of the app. Google voices sound more natural where this device's voices are poor. They need a Google Cloud API key with Text-to-Speech, the first million characters a month are free. Without the internet, Sara speaks with this device." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сара слушает и отвечает на этом языке, на каком бы языке ни было приложение. Голоса Google звучат естественнее там, где голоса устройства слабые. Для них нужен ключ API Google Cloud с Text-to-Speech, первый миллион символов в месяц бесплатный. Без интернета Сара говорит голосом устройства."
           }
         }
       }
@@ -3561,6 +3601,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Думаю..."
+          }
+        }
+      }
+    },
+    "This device" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это устройство"
           }
         }
       }

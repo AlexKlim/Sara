@@ -14,13 +14,18 @@ import Speech
     var speaking: Bool { playing || Date.now < externalUntil }
     /// Stops a Home Assistant speaker when the user interrupts it.
     var onStopExternal: (() -> Void)?
+    /// A phrase after a tap on the microphone ended with a pause.
+    var onPushToTalkEnd: ((String) -> Void)?
     private var playing = false
     /// A Home Assistant speaker is (probably) reading Sara's answer until then.
     private var externalUntil = Date.distantPast
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
-    private let recognizer = SFSpeechRecognizer()
+    private var recognizer: SFSpeechRecognizer?
+    private var recognizerLanguage: String?
+    /// Google phrases are fetched at once but played in order.
+    private var googleQueue: Task<Void, Never>?
     private let synthesizer = AVSpeechSynthesizer()
     private var engineReady = false
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -192,8 +197,28 @@ import Speech
         guard token == nil || token == speechToken, startEngine() else { return }
         let token = speechToken
         spokenWords.formUnion(Self.words(phrase))
+        if GoogleVoice.enabled { sayWithGoogle(phrase, token: token) } else { sayOnDevice(phrase, token: token) }
+    }
+
+    private func sayWithGoogle(_ phrase: String, token: Int) {
+        let speech = Task { try await GoogleVoice.speech(phrase, language: SpeechLanguage.code) }
+        let previous = googleQueue
+        // Counts as playing while it loads, so listening doesn't resume between phrases.
+        pendingBuffers += 1
+        playing = true
+        googleQueue = Task {
+            await previous?.value
+            do { play(try await speech.value, token: token) } catch {
+                Log.write("[voice] Google failed: \(error)")
+                sayOnDevice(phrase, token: token)
+            }
+            played(token)
+        }
+    }
+
+    private func sayOnDevice(_ phrase: String, token: Int) {
         let utterance = AVSpeechUtterance(string: phrase)
-        utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        utterance.voice = AVSpeechSynthesisVoice(language: SpeechLanguage.code)
         // Synthesize into buffers and play them through the engine, so echo cancellation knows Sara's voice.
         synthesizer.write(utterance) { [weak self] buffer in
             guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else { return }
@@ -342,6 +367,11 @@ import Speech
         // Ended first: with a stale task the watchdog would think recognition is still on.
         endRecognition()
         guard startEngine() else { return }
+        let language = SpeechLanguage.chosen
+        if recognizerLanguage != language {
+            recognizerLanguage = language
+            recognizer = language.isEmpty ? SFSpeechRecognizer() : SFSpeechRecognizer(locale: Locale(identifier: language))
+        }
         guard let recognizer, recognizer.isAvailable else {
             Log.write("[voice] recognizer not available")
             return
@@ -382,7 +412,10 @@ import Speech
         print("[voice] heard:", phrase ?? "-", "done:", done, "listening:", listening, "speaking:", speaking)
         #endif
         if pushToTalk {
-            if let phrase { text = phrase }
+            if let phrase, !phrase.isEmpty {
+                text = phrase
+                waitForSilence(2)
+            }
             return
         }
         guard let word = wakeWord else { return }
@@ -447,6 +480,11 @@ import Speech
 
     /// Hands over the command (if any) and listens for the next wake word.
     private func finish() {
+        if pushToTalk {
+            let phrase = stop()
+            if !phrase.isEmpty { onPushToTalkEnd?(phrase) }
+            return
+        }
         let command = listening ? text : ""
         let followUp = !heardWakeWord
         listening = false
