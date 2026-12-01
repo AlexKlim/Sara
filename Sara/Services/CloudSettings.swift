@@ -23,6 +23,7 @@ enum CloudSettings {
     private static func pull() {
         for key in homeWideKeys {
             guard let value = store.string(forKey: key) else { continue }
+            if key == "haURL", !(UserDefaults.standard.string(forKey: key) ?? "").isEmpty { continue }
             if value.isEmpty { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set(value, forKey: key) }
         }
     }
