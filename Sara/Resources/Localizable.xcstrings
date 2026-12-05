@@ -1701,6 +1701,16 @@
         }
       }
     },
+    "%@ is working, but it is not on the panel. You can add it in the panel settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ работает, но этого устройства нет на панели. Его можно добавить в настройках панели."
+          }
+        }
+      }
+    },
     "%@ s (Claude %@, HA %@)" : {
       "localizations" : {
         "ru" : {

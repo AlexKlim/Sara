@@ -7,6 +7,8 @@ import Foundation
     private(set) var found: [NewDevice] = []
     /// Called once per device, the first time it is found.
     var onFound: ((NewDevice) -> Void)?
+    /// Devices that report time left but are not in a "Running now" block, e.g. an AMS added before Sara knew it.
+    private(set) var offPanelRunning: [PanelItem] = []
     private var checking = false
     private var adding: Set<String> = []
     /// Something changed during a check: check again right after it.
@@ -37,6 +39,8 @@ import Foundation
         }
         addRunning(devices)
         let onPanel = Set(Panel.load().blocks.flatMap(\.items).map(\.entity))
+        let inRunning = Set(Panel.load().blocks.filter { $0.kind == .running }.flatMap(\.items).map(\.entity))
+        offPanelRunning = devices.compactMap(\.running).filter { !inRunning.contains($0.entity) }
         found = devices.filter { !known.contains($0.id) && onPanel.isDisjoint(with: $0.entities + [$0.running?.entity].compactMap { $0 }) }
         var announced = Set(defaults.stringArray(forKey: "announcedDevices") ?? [])
         for device in found where !announced.contains(device.id) {
