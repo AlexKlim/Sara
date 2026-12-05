@@ -22,6 +22,7 @@ import Speech
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
+    private let chimePlayer = AVAudioPlayerNode()
     private var recognizer: SFSpeechRecognizer?
     private var recognizerLanguage: String?
     /// Google phrases are fetched at once but played in order.
@@ -176,6 +177,37 @@ import Speech
 
     // MARK: Speech out
 
+    /// A short two-note sound: Sara heard her name and listens to the command.
+    func chime() {
+        guard startEngine(), let buffer = Self.chimeBuffer else { return }
+        // Plugged in again each time: a connection made before iOS reconfigures audio stays silent.
+        engine.disconnectNodeOutput(chimePlayer)
+        engine.connect(chimePlayer, to: engine.mainMixerNode, format: buffer.format)
+        chimePlayer.play()
+        chimePlayer.scheduleBuffer(buffer, at: nil, options: .interrupts)
+    }
+
+    private static let chimeBuffer: AVAudioPCMBuffer? = {
+        let rate = 44_100.0
+        let notes: [(hz: Double, seconds: Double)] = [(660, 0.09), (0, 0.03), (880, 0.16)]
+        let frames = AVAudioFrameCount(notes.reduce(0) { $0 + $1.seconds } * rate)
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
+              let samples = buffer.floatChannelData?[0] else { return nil }
+        var i = 0
+        for note in notes {
+            let count = Int(note.seconds * rate)
+            for n in 0..<count {
+                // Soft attack and decay, so the note doesn't click.
+                let envelope = min(1, Double(n) / 400) * (1 - Double(n) / Double(count))
+                samples[i] = note.hz == 0 ? 0 : Float(sin(2 * .pi * note.hz * Double(n) / rate) * envelope * 0.5)
+                i += 1
+            }
+        }
+        buffer.frameLength = AVAudioFrameCount(i)
+        return buffer
+    }()
+
     /// A token for the next answer. Speech with an older token is dropped.
     func newSpeech() -> Int {
         speechToken += 1
@@ -311,6 +343,7 @@ import Speech
         // A failed start leaves the player attached, and attaching it twice ends the app.
         if player.engine == nil { engine.attach(player) }
         engine.connect(player, to: engine.mainMixerNode, format: nil)
+        if chimePlayer.engine == nil { engine.attach(chimePlayer) }
         installMicTap()
         engine.prepare()
         do { try engine.start() } catch {
