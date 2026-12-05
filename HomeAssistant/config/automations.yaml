@@ -99,7 +99,9 @@
   use_blueprint:
     path: sara/devi_schedule_write.yaml
     input:
-      serials: ["10000001", "10000002"]
+      thermostats:
+        - 4e5f60718293a4b5c6d7e8f90a1b2c3d # DeviReg bathroom
+        - 5f60718293a4b5c6d7e8f90a1b2c3d4e # DeviReg hall
 
 - id: living_room_radiators_room_temperature
   alias: Living room radiators follow the room sensor

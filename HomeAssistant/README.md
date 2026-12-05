@@ -7,6 +7,7 @@ Sara works with any Home Assistant. These are what this home added on top.
 
 Import one with its button, or copy the file into `config/blueprints/<automation|script|template>/sara/`.
 Names, messages and words are inputs, so a home can run them in its own language.
+The Sonoff and DEVI blueprints list only devices of their model and find the entities through the device.
 
 | Blueprint | What it does | |
 |---|---|---|
@@ -27,7 +28,7 @@ Names, messages and words are inputs, so a home can run them in its own language
 - Alice ([Yandex Smart Home](https://github.com/dext0r/yandex_smart_home)): exact TV volume over HDMI-CEC, the fridge as a device.
 - Apple TV app scripts, the TV volume script, spoken "time left" for the washer and the printer.
 
-Entity ids, serial numbers and addresses are examples.
+Entity and device ids and addresses are examples.
 
 ## Sara's Home Assistant user
 

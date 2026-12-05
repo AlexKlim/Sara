@@ -7,10 +7,13 @@ blueprint:
   domain: template
   source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/template/devi_schedule_text.yaml
   input:
-    serial:
-      name: Thermostat serial number
+    thermostat:
+      name: Thermostat
       selector:
-        text: {}
+        device:
+          filter:
+            manufacturer: Danfoss
+            model: DeviReg Smart Thermostat
     day_names:
       name: Day names, Monday to Sunday
       default: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
@@ -38,7 +41,8 @@ blueprint:
         text: {}
 
 variables:
-  sn: !input serial
+  thermostat: !input thermostat
+  entities: "{{ device_entities(thermostat) }}"
   day_names: !input day_names
   words:
     mode: !input mode_word
@@ -47,7 +51,12 @@ variables:
     none: !input none_word
 sensor:
   state: >-
-    {%- set week = states('sensor.devireg_' ~ sn ~ '_week_schedule_json') | from_json(default={}) -%}
+    {%- set find = namespace(e={}) -%}
+    {%- for key, pattern in {'week': 'sensor\\..*_week_schedule_json$', 'mode': 'select\\..*_control_mode$',
+                             'comfort': 'number\\..*_t_comfort$', 'economy': 'number\\..*_t_economy$'}.items() -%}
+      {%- set find.e = dict(find.e, **{key: entities | select('match', pattern) | first | default('')}) -%}
+    {%- endfor -%}
+    {%- set week = states(find.e.week) | from_json(default={}) -%}
     {%- set ns = namespace(days=[]) -%}
     {%- for key in ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] -%}
       {%- set ns.periods = [] -%}
@@ -60,5 +69,5 @@ sensor:
       {%- endfor -%}
       {%- set ns.days = ns.days + [day_names[loop.index0] ~ ' ' ~ (ns.periods | join(' ') or words.none)] -%}
     {%- endfor -%}
-    {{ (words.mode ~ ' ' ~ states('select.devireg_' ~ sn ~ '_control_mode') ~ ', ' ~ words.comfort ~ ' ' ~ states('number.devireg_' ~ sn ~ '_t_comfort')
-       ~ ', ' ~ words.economy ~ ' ' ~ states('number.devireg_' ~ sn ~ '_t_economy') ~ '. ' ~ ns.days | join(', '))[:255] }}
+    {{ (words.mode ~ ' ' ~ states(find.e.mode) ~ ', ' ~ words.comfort ~ ' ' ~ states(find.e.comfort)
+       ~ ', ' ~ words.economy ~ ' ' ~ states(find.e.economy) ~ '. ' ~ ns.days | join(', '))[:255] }}

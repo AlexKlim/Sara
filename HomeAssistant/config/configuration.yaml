@@ -30,7 +30,7 @@ template:
   - use_blueprint:
       path: sara/devi_schedule_text.yaml
       input:
-        serial: "10000001"
+        thermostat: 4e5f60718293a4b5c6d7e8f90a1b2c3d # DeviReg bathroom
     name: Bathroom floor heating schedule
     unique_id: devi_schedule_bathroom
   # TV volume in percent: the Sony TV knows the level of the ARC speakers, for script.tv_volume_set.

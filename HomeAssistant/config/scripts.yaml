@@ -10,11 +10,12 @@ radiator_schedule:
   use_blueprint:
     path: sara/sonoff_trvzb_schedule.yaml
     input:
+      # Device ids: the UI picks the devices, YAML holds their ids.
       radiators:
-        - climate.study_radiator
-        - climate.bedroom_radiator
-        - climate.living_room_radiator
-        - climate.kitchen_radiator
+        - 0a1b2c3d4e5f60718293a4b5c6d7e8f9 # Study radiator
+        - 1b2c3d4e5f60718293a4b5c6d7e8f90a # Bedroom radiator
+        - 2c3d4e5f60718293a4b5c6d7e8f90a1b # Living room radiator
+        - 3d4e5f60718293a4b5c6d7e8f90a1b2c # Kitchen radiator
       room_names: [study, bedroom, living room, kitchen]
 
 devi_floor_schedule:
@@ -27,7 +28,9 @@ devi_floor_schedule:
     path: sara/devi_floor_schedule.yaml
     input:
       room_names: [bathroom, hall]
-      serials: ["10000001", "10000002"]
+      thermostats:
+        - 4e5f60718293a4b5c6d7e8f90a1b2c3d # DeviReg bathroom
+        - 5f60718293a4b5c6d7e8f90a1b2c3d4e # DeviReg hall
 
 # Sara's user is not an admin, so a new to-do list comes from here (see rest_command in configuration.yaml).
 create_list:

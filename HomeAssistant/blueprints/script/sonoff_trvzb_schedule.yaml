@@ -9,14 +9,13 @@ blueprint:
   input:
     radiators:
       name: Radiator valves
-      description: >-
-        TRVZB climate entities from Zigbee2MQTT. The schedule text entities are found by their names:
-        climate.X needs text.X_weekly_schedule_monday ... sunday.
+      description: TRVZB valves from Zigbee2MQTT.
       selector:
-        entity:
+        device:
           multiple: true
           filter:
-            domain: climate
+            manufacturer: SONOFF
+            model: Zigbee thermostatic radiator valve
     room_names:
       name: Room names
       description: One name per valve, in the same order. These are the names the script takes.
@@ -59,15 +58,17 @@ variables:
   room_names: !input room_names
 sequence:
   - variables:
-      bases: >-
+      devices: >-
         {%- set ns = namespace(map={}, out=[]) -%}
         {%- for name in room_names -%}
           {%- if loop.index0 < radiators | count -%}
-            {%- set ns.map = dict(ns.map, **{name | lower: radiators[loop.index0] | replace('climate.', '')}) -%}
+            {%- set ns.map = dict(ns.map, **{name | lower: radiators[loop.index0]}) -%}
           {%- endif -%}
         {%- endfor -%}
-        {%- for r in ([rooms] if rooms is string else rooms) if r | lower in ns.map -%}
-          {%- set ns.out = ns.out + [ns.map[r | lower]] -%}
+        {%- for r in ([rooms] if rooms is string else rooms) -%}
+          {%- if r | lower in ns.map -%}
+            {%- set ns.out = ns.out + [ns.map[r | lower]] -%}
+          {%- endif -%}
         {%- endfor -%}
         {{ ns.out }}
       day_names: >-
@@ -76,6 +77,25 @@ sequence:
         {%- set ns = namespace(out=[]) -%}
         {%- for d in ([given] if given is string else given) if d | lower in map -%}
           {%- set ns.out = ns.out + [map[d | lower]] -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      climates: >-
+        {%- set ns = namespace(out=[]) -%}
+        {%- for d in devices -%}
+          {%- set ns.out = ns.out + (device_entities(d) | select('match', 'climate\\.') | list) -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      day_texts: >-
+        {%- set ns = namespace(out=[]) -%}
+        {%- for d in devices -%}
+          {%- set ns.out = ns.out + (device_entities(d) | select('match', 'text\\..*_weekly_schedule_(' ~ day_names | join('|') ~ ')$') | list) -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      today_texts: >-
+        {%- set today = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'][now().weekday()] -%}
+        {%- set ns = namespace(out=[]) -%}
+        {%- for d in devices -%}
+          {%- set ns.out = ns.out + (device_entities(d) | select('match', 'text\\..*_weekly_schedule_' ~ today ~ '$') | list) -%}
         {%- endfor -%}
         {{ ns.out }}
       parsed: >-
@@ -101,12 +121,12 @@ sequence:
         {%- endfor -%}
         {{ {'value': ns.out | join(' '), 'errors': ns.errors} | to_json }}
       is_manual: "{{ manual | default(false) | bool }}"
-  - if: "{{ bases | count == 0 or day_names | count == 0 or (not is_manual and parsed.errors | count > 0) }}"
+  - if: "{{ climates | count == 0 or day_names | count == 0 or (not is_manual and parsed.errors | count > 0) }}"
     then:
       - variables:
           result:
             error: >-
-              The schedule was not written: {{ 'unknown room' if bases | count == 0
+              The schedule was not written: {{ 'unknown room' if climates | count == 0
               else 'unknown days' if day_names | count == 0 else parsed.errors | join(', ') }}
       - stop: Bad schedule
         response_variable: result
@@ -114,7 +134,7 @@ sequence:
     then:
       - action: climate.set_hvac_mode
         target:
-          entity_id: "{{ bases | map('regex_replace', '^', 'climate.') | list }}"
+          entity_id: "{{ climates }}"
         data:
           hvac_mode: heat
       - variables:
@@ -122,32 +142,27 @@ sequence:
             ok: The schedule is off
       - stop: Done
         response_variable: result
-  - repeat:
-      for_each: "{{ bases }}"
-      sequence:
-        - action: text.set_value
-          target:
-            entity_id: "{{ day_names | map('regex_replace', '^', 'text.' ~ repeat.item ~ '_weekly_schedule_') | list }}"
-          data:
-            value: "{{ parsed.value }}"
+  - action: text.set_value
+    target:
+      entity_id: "{{ day_texts }}"
+    data:
+      value: "{{ parsed.value }}"
   - delay: 5
   - action: climate.set_hvac_mode
     target:
-      entity_id: "{{ bases | map('regex_replace', '^', 'climate.') | list }}"
+      entity_id: "{{ climates }}"
     data:
       hvac_mode: auto
   # A TRVZB switched to auto applies the schedule it had before; writing today's day again makes it re-read.
   - delay: 3
   - repeat:
-      for_each: "{{ bases }}"
+      for_each: "{{ today_texts }}"
       sequence:
-        - variables:
-            today: "text.{{ repeat.item }}_weekly_schedule_{{ ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'][now().weekday()] }}"
         - action: text.set_value
           target:
-            entity_id: "{{ today }}"
+            entity_id: "{{ repeat.item }}"
           data:
-            value: "{{ states(today) }}"
+            value: "{{ states(repeat.item) }}"
   - variables:
       result:
         ok: "Written: {{ parsed.value }}"

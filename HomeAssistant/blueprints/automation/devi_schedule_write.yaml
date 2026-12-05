@@ -9,22 +9,34 @@ blueprint:
   domain: automation
   source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/automation/devi_schedule_write.yaml
   input:
-    serials:
-      name: Thermostat serial numbers
+    thermostats:
+      name: Thermostats
       description: Only these thermostats are written.
       selector:
-        select: {multiple: true, custom_value: true, options: []}
+        device:
+          multiple: true
+          filter:
+            manufacturer: Danfoss
+            model: DeviReg Smart Thermostat
 
 mode: queued
-variables:
-  serials: !input serials
 triggers:
   - trigger: event
     event_type: devi_schedule_write
+variables:
+  thermostats: !input thermostats
+  # The serial is the device identifier. Home Assistant renders it as a number.
+  climate: >-
+    {%- set ns = namespace(c='') -%}
+    {%- for d in thermostats -%}
+      {%- if (device_attr(d, 'identifiers') | list | first)[1] | string == trigger.event.data.sn | string -%}
+        {%- set ns.c = device_entities(d) | select('match', 'climate\\.') | first | default('') -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {{ ns.c }}
 conditions:
   - condition: template
-    # Home Assistant renders the serial as a number.
-    value_template: "{{ trigger.event.data.sn | string in serials | map('string') | list }}"
+    value_template: "{{ climate != '' }}"
 actions:
   - action: mqtt.publish
     data:
@@ -32,6 +44,6 @@ actions:
       payload: "{{ trigger.event.data.payload }}"
   - action: climate.set_preset_mode
     target:
-      entity_id: "climate.devireg_{{ trigger.event.data.sn }}_devireg_smart_thermostat"
+      entity_id: "{{ climate }}"
     data:
       preset_mode: SCHEDULE
