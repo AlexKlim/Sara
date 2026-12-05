@@ -30,7 +30,7 @@ struct RunningBlockView: View {
     }
 
     private func compactCard(_ item: PanelItem, accent: Color) -> some View {
-        let progress = home.number(item.progress)
+        let progress = home.progress(item)
         let minutes = home.minutesLeft(item.entity)
         let value = home.isWaiting(item) ? String(localized: "Done") : progress.map { ($0 / 100).formatted(.percent.precision(.fractionLength(0))) } ?? minutes.map(Self.duration)
         return VStack(alignment: .leading, spacing: 10) {
@@ -66,7 +66,7 @@ struct RunningBlockView: View {
     }
 
     private func card(_ item: PanelItem, accent: Color) -> some View {
-        let progress = home.number(item.progress)
+        let progress = home.progress(item)
         let minutes = home.minutesLeft(item.entity)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {

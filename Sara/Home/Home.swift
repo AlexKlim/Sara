@@ -8,8 +8,13 @@ import Foundation
         didSet {
             let ids = Set(states.keys)
             if ids != entityIDs { entityIDs = ids }
+            trackRuns()
         }
     }
+    /// Time left at the start of the current run, in minutes, by time-left entity: the progress of a device
+    /// without its own progress sensor (an AMS drying filament).
+    private(set) var runTotals: [String: Double] = [:]
+    @ObservationIgnored private var loadingTotals: Set<String> = []
     /// Changes only when entities come or go, e.g. when a device is added.
     private(set) var entityIDs: Set<String> = []
     private var haStates: [String: HAState] = [:]
@@ -156,6 +161,37 @@ import Foundation
         if let date = formatter.date(from: text) { return date }
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.date(from: text)
+    }
+
+    /// Percent done: the device's own progress sensor, or the time left now against the time left at the start.
+    func progress(_ item: PanelItem) -> Double? {
+        if let value = number(item.progress) { return value }
+        guard let total = runTotals[item.entity], total > 0, let left = minutesLeft(item.entity) else { return nil }
+        return 100 * (1 - left / total)
+    }
+
+    /// Keeps `runTotals`: a run seen for the first time looks up its start in the last day of history.
+    private func trackRuns() {
+        for id in states.keys where PanelItem.remainingEndings.contains(where: id.hasSuffix) {
+            guard let left = minutesLeft(id), left > 0, let value = number(id), value > 0 else {
+                if runTotals[id] != nil { runTotals[id] = nil }
+                continue
+            }
+            if let total = runTotals[id] {
+                if left > total { runTotals[id] = left }
+                continue
+            }
+            guard !loadingTotals.contains(id), let api else { continue }
+            loadingTotals.insert(id)
+            let toMinutes = left / value
+            Task {
+                let points = (try? await api.history([id], from: .now - 86_400, to: .now))?[id] ?? []
+                // The run began after the last time nothing was left.
+                let run = points.reversed().prefix { (Double($0.state) ?? 0) > 0 }.compactMap { Double($0.state) }
+                if let now = minutesLeft(id), now > 0 { runTotals[id] = max(now, (run.max() ?? 0) * toMinutes) }
+                loadingTotals.remove(id)
+            }
+        }
     }
 
     /// A running device is shown while its `active` sensor says so, or, without one,
