@@ -1,0 +1,64 @@
+blueprint:
+  name: DEVI weekly schedule as text
+  description: >-
+    A sensor with a DEVIreg Smart thermostat's mode, temperatures and weekly comfort periods in plain words,
+    for a voice assistant. The ha-devi-mqtt bridge only gives DEVI time codes
+    (sensor.devireg_<serial>_week_schedule_json). Day names and words are inputs, so the text can be in any language.
+  domain: template
+  source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/template/devi_schedule_text.yaml
+  input:
+    serial:
+      name: Thermostat serial number
+      selector:
+        text: {}
+    day_names:
+      name: Day names, Monday to Sunday
+      default: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+      selector:
+        select: {multiple: true, custom_value: true, options: []}
+    mode_word:
+      name: Word for "mode"
+      default: mode
+      selector:
+        text: {}
+    comfort_word:
+      name: Word for "comfort"
+      default: comfort
+      selector:
+        text: {}
+    economy_word:
+      name: Word for "economy"
+      default: economy
+      selector:
+        text: {}
+    none_word:
+      name: Word for a day without periods
+      default: none
+      selector:
+        text: {}
+
+variables:
+  sn: !input serial
+  day_names: !input day_names
+  words:
+    mode: !input mode_word
+    comfort: !input comfort_word
+    economy: !input economy_word
+    none: !input none_word
+sensor:
+  state: >-
+    {%- set week = states('sensor.devireg_' ~ sn ~ '_week_schedule_json') | from_json(default={}) -%}
+    {%- set ns = namespace(days=[]) -%}
+    {%- for key in ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] -%}
+      {%- set ns.periods = [] -%}
+      {%- for code in week.get(key, []) -%}
+        {%- set t = namespace(s=[]) -%}
+        {%- for b in [code[:2] | int(base=16), code[2:] | int(base=16)] -%}
+          {%- set t.s = t.s + ['%02d:%02d' % (b % 32, (b // 32) % 4 * 15)] -%}
+        {%- endfor -%}
+        {%- set ns.periods = ns.periods + [t.s | join('-')] -%}
+      {%- endfor -%}
+      {%- set ns.days = ns.days + [day_names[loop.index0] ~ ' ' ~ (ns.periods | join(' ') or words.none)] -%}
+    {%- endfor -%}
+    {{ (words.mode ~ ' ' ~ states('select.devireg_' ~ sn ~ '_control_mode') ~ ', ' ~ words.comfort ~ ' ' ~ states('number.devireg_' ~ sn ~ '_t_comfort')
+       ~ ', ' ~ words.economy ~ ' ' ~ states('number.devireg_' ~ sn ~ '_t_economy') ~ '. ' ~ ns.days | join(', '))[:255] }}

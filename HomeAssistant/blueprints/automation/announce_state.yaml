@@ -1,0 +1,128 @@
+blueprint:
+  name: Announce a state change
+  description: >-
+    When an entity reaches a state (a washer is done, a print failed, a door stays open),
+    sends a phone notification and says it on a speaker during the hours you allow.
+    The message may be a template: trigger.to_state.state gives the new state.
+    An optional follow-up says a second message when another entity does not reach a state
+    in time (the washer is done, but the dryer has not started).
+  domain: automation
+  source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/automation/announce_state.yaml
+  input:
+    entity:
+      name: Entity
+      selector:
+        entity: {}
+    to_states:
+      name: To states
+      selector:
+        select: {multiple: true, custom_value: true, options: []}
+    from_states:
+      name: From states
+      description: Only changes from these states count. Empty for any.
+      default: []
+      selector:
+        select: {multiple: true, custom_value: true, options: []}
+    duration:
+      name: For
+      description: The new state has to hold this long.
+      default: {hours: 0, minutes: 0, seconds: 0}
+      selector:
+        duration: {}
+    message:
+      name: Message
+      selector:
+        template: {}
+    notify:
+      name: Notify
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            domain: notify
+    speak:
+      name: Say it
+      description: >-
+        Actions that say the message, which is in the variable message. For example
+        tts.speak, or media_player.play_media with media_content_type text on a Yandex Station.
+      default: []
+      selector:
+        action: {}
+    speak_after:
+      name: Speak only after
+      default: "00:00:00"
+      selector:
+        time: {}
+    speak_before:
+      name: Speak only before
+      default: "23:59:59"
+      selector:
+        time: {}
+    follow_up_entity:
+      name: Follow-up entity
+      description: Leave empty for no follow-up.
+      default: ""
+      selector:
+        entity: {}
+    follow_up_state:
+      name: Follow-up state
+      description: The follow-up entity should reach this state in time.
+      default: ""
+      selector:
+        text: {}
+    follow_up_timeout:
+      name: Follow-up wait
+      default: {minutes: 10}
+      selector:
+        duration: {}
+    follow_up_message:
+      name: Follow-up message
+      default: ""
+      selector:
+        template: {}
+
+mode: queued
+variables:
+  from_states: !input from_states
+  notify: !input notify
+  follow_up_entity: !input follow_up_entity
+  follow_up_state: !input follow_up_state
+triggers:
+  - trigger: state
+    entity_id: !input entity
+    to: !input to_states
+    for: !input duration
+conditions:
+  - condition: template
+    value_template: "{{ from_states | count == 0 or trigger.from_state.state in from_states }}"
+actions:
+  - variables:
+      message: !input message
+  - if: "{{ message | length > 0 }}"
+    then:
+      - if: "{{ notify | count > 0 }}"
+        then:
+          - action: notify.send_message
+            target:
+              entity_id: "{{ notify }}"
+            data:
+              message: "{{ message }}"
+      - if:
+          - condition: time
+            after: !input speak_after
+            before: !input speak_before
+        then: !input speak
+  - if: "{{ follow_up_entity != '' }}"
+    then:
+      - wait_template: "{{ is_state(follow_up_entity, follow_up_state) }}"
+        timeout: !input follow_up_timeout
+      - if: "{{ not wait.completed }}"
+        then:
+          - variables:
+              message: !input follow_up_message
+          - if:
+              - condition: time
+                after: !input speak_after
+                before: !input speak_before
+            then: !input speak

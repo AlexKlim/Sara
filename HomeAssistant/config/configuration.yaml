@@ -1,0 +1,122 @@
+# Parts of configuration.yaml that Sara and the rest of the setup use. Entity ids are examples.
+
+# The Sara app listens for its wake word only while this is on (Settings, Voice, "Listens while on").
+input_boolean:
+  sara_listening:
+    name: Sara listens
+    icon: mdi:microphone
+
+# Adds a Local To-do list for Sara, whose user is not an admin. Only an admin can add an integration,
+# so these run its setup through the API with an admin token kept in secrets.yaml
+# (sara_admin_authorization: "Bearer <long-lived token of an admin>"). Used by script.create_list.
+rest_command:
+  local_todo_flow_start:
+    url: http://127.0.0.1:8123/api/config/config_entries/flow
+    method: post
+    headers:
+      authorization: !secret sara_admin_authorization
+    content_type: application/json
+    payload: '{"handler": "local_todo"}'
+  local_todo_flow_name:
+    url: "http://127.0.0.1:8123/api/config/config_entries/flow/{{ flow_id }}"
+    method: post
+    headers:
+      authorization: !secret sara_admin_authorization
+    content_type: application/json
+    payload: "{{ {'todo_list_name': name} | to_json }}"
+
+template:
+  # Readable DEVI weekly schedules for Sara: the bridge's own sensor holds DEVI time codes.
+  - use_blueprint:
+      path: sara/devi_schedule_text.yaml
+      input:
+        serial: "10000001"
+    name: Bathroom floor heating schedule
+    unique_id: devi_schedule_bathroom
+  # TV volume in percent: the Sony TV knows the level of the ARC speakers, for script.tv_volume_set.
+  - sensor:
+      - name: TV volume
+        unique_id: tv_volume
+        state: "{{ (state_attr('media_player.living_room_sony', 'volume_level') | float(0) * 100) | round(0) | int }}"
+
+# script.tv_volume_set counts its own presses here: Sony reports the volume about 10 s late.
+input_number:
+  tv_volume_last:
+    name: TV volume (set by the script)
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+
+light:
+  - platform: group
+    name: TV backlight
+    unique_id: tv_backlight
+    entities:
+      - light.living_room_hue_play_1
+      - light.living_room_hue_play_2
+
+# Yandex Station local mode (github.com/AlexxIT/YandexStation). mDNS did not reach a Docker bridge,
+# so the host is set by hand: keep its address reserved in the router.
+yandex_station:
+  devices:
+    <station device id>:
+      host: 192.168.1.17
+
+# Yandex Smart Home (github.com/dext0r/yandex_smart_home): what Alice can do beyond the defaults.
+yandex_smart_home:
+  entity_config:
+    # "Louder/quieter" and "volume 20" on the TV: Apple TV volume buttons over HDMI-CEC to the ARC speakers.
+    media_player.living_room_apple_tv:
+      custom_ranges:
+        volume:
+          # Exact level: the Sony TV reports the speakers' volume, script.tv_volume_set presses to it.
+          state_entity_id: sensor.tv_volume
+          range:
+            min: 0
+            max: 100
+            precision: 1
+          set_value:
+            action: script.turn_on
+            target:
+              entity_id: script.tv_volume_set
+            data:
+              variables:
+                level: "{{ value | int }}"
+          increase_value:
+            action: remote.send_command
+            target:
+              entity_id: remote.living_room_apple_tv
+            data:
+              command: volume_up
+              # 3 presses per Alice step.
+              num_repeats: "{{ [value | abs | int * 3, 15] | min }}"
+          decrease_value:
+            action: remote.send_command
+            target:
+              entity_id: remote.living_room_apple_tv
+            data:
+              command: volume_down
+              num_repeats: "{{ [value | abs | int * 3, 15] | min }}"
+    # Fridge: setpoint from Alice, current temperature and door as properties.
+    number.kitchen_fridge_temperature:
+      name: Fridge
+      type: devices.types.refrigerator
+      properties:
+        - type: float.temperature
+          entity: sensor.kitchen_fridge_temperature
+        - type: event.open
+          entity: binary_sensor.kitchen_fridge_door
+      custom_ranges:
+        temperature:
+          state_entity_id: number.kitchen_fridge_temperature
+          range:
+            min: 1
+            max: 7
+            precision: 1
+          set_value:
+            action: number.set_value
+            target:
+              entity_id: number.kitchen_fridge_temperature
+            data:
+              value: "{{ value }}"

@@ -1,0 +1,220 @@
+# scripts.yaml. The alias is the name people say to Alice or Assist, the description is what Sara reads.
+
+radiator_schedule:
+  alias: Radiator schedule
+  description: >-
+    Writes a schedule into the radiator valves (it lives in the valve itself) and switches them to it,
+    or turns the schedule off. The current schedule of each day is in the valve's home_details
+    (weekly_schedule_monday ... sunday). The living room and the kitchen are one room with a shared sensor,
+    usually change them together.
+  use_blueprint:
+    path: sara/sonoff_trvzb_schedule.yaml
+    input:
+      radiators:
+        - climate.study_radiator
+        - climate.bedroom_radiator
+        - climate.living_room_radiator
+        - climate.kitchen_radiator
+      room_names: [study, bedroom, living room, kitchen]
+
+devi_floor_schedule:
+  alias: Floor heating schedule
+  description: >-
+    Writes a weekly DEVI floor heating schedule and switches the thermostat to it. In comfort periods it keeps
+    the comfort temperature, the rest of the time economy. The current schedule is in the room's
+    "floor heating schedule" sensor: keep the days nobody asked to change.
+  use_blueprint:
+    path: sara/devi_floor_schedule.yaml
+    input:
+      room_names: [bathroom, hall]
+      serials: ["10000001", "10000002"]
+
+# Sara's user is not an admin, so a new to-do list comes from here (see rest_command in configuration.yaml).
+create_list:
+  alias: Create a to-do list
+  description: Adds a Local To-do list with this name. Sara calls it, since only an admin can add a list.
+  mode: queued
+  fields:
+    name:
+      name: Name
+      required: true
+      selector:
+        text:
+  sequence:
+    - action: rest_command.local_todo_flow_start
+      response_variable: flow
+    - if: "{{ flow.status != 200 }}"
+      then:
+        - stop: Home Assistant did not start the list setup
+          error: true
+    - action: rest_command.local_todo_flow_name
+      data:
+        flow_id: "{{ flow.content.flow_id }}"
+        name: "{{ name }}"
+      response_variable: result
+    - if: "{{ result.status != 200 or result.content.type != 'create_entry' }}"
+      then:
+        - stop: Home Assistant did not create the list
+          error: true
+
+# Exact TV volume: the Sony TV knows the ARC speakers' level but cannot set it,
+# so this presses the Apple TV volume buttons once by the difference. No re-check:
+# the Sony state refreshes only every ~10 s, an early re-read is stale and overshoots.
+tv_volume_set:
+  alias: TV volume
+  description: Sets the exact living room TV volume (the speakers), 0 to 100
+  # A new level interrupts the presses in progress and goes on from where they stopped.
+  mode: restart
+  fields:
+    level:
+      description: The volume, 0 to 100
+  sequence:
+    # sensor.tv_volume reads 0 while the Sony is off or out of reach: pressing from 0 would blast the speakers.
+    - condition: template
+      value_template: "{{ is_state('media_player.living_room_sony', 'on') and states('sensor.tv_volume') | is_number }}"
+    # Right after presses Sony still reports the old volume, so the count of the last run is trusted for 15 s.
+    - variables:
+        recent: "{{ now() - states.input_number.tv_volume_last.last_reported < timedelta(seconds=15) }}"
+        start: "{{ states('input_number.tv_volume_last') | int if recent else states('sensor.tv_volume') | int(0) }}"
+        diff: "{{ level | int - start }}"
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.tv_volume_last
+      data:
+        value: "{{ start }}"
+    - repeat:
+        count: "{{ diff | abs }}"
+        sequence:
+          - action: remote.send_command
+            target:
+              entity_id: remote.living_room_apple_tv
+            data:
+              command: "{{ 'volume_up' if diff > 0 else 'volume_down' }}"
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.tv_volume_last
+            data:
+              value: "{{ start + (repeat.index if diff > 0 else -repeat.index) }}"
+          - delay:
+              milliseconds: 300
+
+# Opens an app on the Apple TV. Alice has no device synonyms, so each spoken name is its own small script.
+apple_tv_youtube:
+  alias: YouTube
+  description: >-
+    Opens YouTube on the living room Apple TV. To play a video or music, pass a YouTube link in url
+    (find it with a web search). For non-stop music add &list=RD and the same video id: an endless mix.
+    Without url it just opens the app.
+  icon: mdi:youtube
+  fields:
+    url:
+      description: A YouTube link, for example https://www.youtube.com/watch?v=..., optional
+      required: false
+      selector:
+        text: {}
+  sequence:
+    - action: media_player.turn_on
+      target:
+        entity_id: media_player.living_room_apple_tv
+    - delay: 2
+    - if: "{{ url is defined and url | length > 0 }}"
+      then:
+        - action: media_player.play_media
+          target:
+            entity_id: media_player.living_room_apple_tv
+          data:
+            media_content_type: url
+            media_content_id: >-
+              {{ url | replace('https://www.youtube.com/', 'youtube://www.youtube.com/')
+                     | replace('https://youtube.com/', 'youtube://www.youtube.com/')
+                     | replace('https://music.youtube.com/', 'youtube://www.youtube.com/')
+                     | replace('https://youtu.be/', 'youtube://www.youtube.com/watch?v=') }}
+      else:
+        - action: media_player.select_source
+          target:
+            entity_id: media_player.living_room_apple_tv
+          data:
+            source: YouTube
+
+apple_tv_vk:
+  alias: VK Video
+  description: Opens VK Video on the living room Apple TV
+  icon: mdi:alpha-v-box
+  sequence:
+    - action: media_player.turn_on
+      target:
+        entity_id: media_player.living_room_apple_tv
+    - delay: 2
+    - action: media_player.select_source
+      target:
+        entity_id: media_player.living_room_apple_tv
+      data:
+        source: VK Video
+
+# A second spoken name for the same app.
+apple_tv_vk_short:
+  alias: VK
+  icon: mdi:alpha-v-box
+  sequence:
+    - action: script.apple_tv_vk
+
+tv_toggle:
+  alias: Toggle the TV
+  icon: mdi:television
+  sequence:
+    - action: media_player.toggle
+      target:
+        entity_id: media_player.living_room_apple_tv
+
+lights_toggle:
+  alias: Toggle the lights
+  icon: mdi:lightbulb-group
+  sequence:
+    - if:
+        - condition: state
+          entity_id: [light.kitchen, light.main_light, light.desk, light.tv_backlight]
+          match: any
+          state: "on"
+      then:
+        - action: light.turn_off
+          target:
+            entity_id: [light.kitchen, light.main_light, light.desk, light.tv_backlight]
+      else:
+        - action: light.turn_on
+          target:
+            entity_id: [light.kitchen, light.main_light, light.desk]
+
+# "When will the washer be done?" for Alice, which cannot read a sensor out by itself.
+# hOn mode: 2 running, 3 paused, 4/5 scheduled.
+washer_time_left:
+  alias: Washing time
+  icon: mdi:washing-machine
+  sequence:
+    - action: media_player.play_media
+      target:
+        entity_id: media_player.yandex_station
+      data:
+        media_content_type: text
+        media_content_id: >-
+          {% set m = states('sensor.washer_remaining_time') | int(0) %}
+          {% if states('sensor.washer_mode') in ['2', '3', '4', '5'] and m > 0 %}
+          The washing ends in {{ m }} minutes, at {{ (now() + timedelta(minutes=m)).strftime('%H:%M') }}
+          {% else %}The washer is not running{% endif %}
+
+# Bambu Lab printer: remaining_time is in hours.
+printer_time_left:
+  alias: Printing time
+  icon: mdi:printer-3d
+  sequence:
+    - action: media_player.play_media
+      target:
+        entity_id: media_player.yandex_station
+      data:
+        media_content_type: text
+        media_content_id: >-
+          {% set st = states('sensor.printer_print_status') %}
+          {% set m = (states('sensor.printer_remaining_time') | float(0) * 60) | round(0) | int %}
+          {% if st in ['running', 'pause', 'prepare'] and m > 0 %}
+          The print ends in {{ m // 60 }} h {{ m % 60 }} min, at {{ (now() + timedelta(minutes=m)).strftime('%H:%M') }}.
+          {{ states('sensor.printer_print_progress') }} percent done.
+          {% else %}The printer is not printing{% endif %}

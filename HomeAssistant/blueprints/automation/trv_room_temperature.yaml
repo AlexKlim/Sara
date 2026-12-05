@@ -1,0 +1,46 @@
+blueprint:
+  name: Radiator valves follow a room sensor
+  description: >-
+    Sends a room temperature sensor to radiator valves that take an external temperature
+    (Sonoff TRVZB in Zigbee2MQTT: number.X_external_temperature_input, with the valve's
+    temperature sensor select set to remote_temperature). A valve on a hot radiator otherwise
+    measures its own heat and stops early. Sends on every change and every 30 minutes,
+    so the valve does not fall back to its own sensor.
+  domain: automation
+  source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/automation/trv_room_temperature.yaml
+  input:
+    sensor:
+      name: Room temperature sensor
+      selector:
+        entity:
+          filter:
+            domain: sensor
+            device_class: temperature
+    inputs:
+      name: External temperature inputs of the valves
+      selector:
+        entity:
+          multiple: true
+          filter:
+            domain: number
+
+mode: queued
+max: 3
+variables:
+  sensor: !input sensor
+triggers:
+  - trigger: state
+    entity_id: !input sensor
+  - trigger: time_pattern
+    minutes: "/30"
+  - trigger: homeassistant
+    event: start
+conditions:
+  - condition: template
+    value_template: "{{ states(sensor) | is_number }}"
+actions:
+  - action: number.set_value
+    target:
+      entity_id: !input inputs
+    data:
+      value: "{{ states(sensor) | float | round(1) }}"

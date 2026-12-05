@@ -108,6 +108,7 @@ You need an iPad or iPhone with iOS 18+, a Mac with Xcode, a [Claude API key](ht
 2. **Expose devices.** Settings > Voice assistants > Expose. Sara sees and controls exactly what Assist sees. Scripts work too: give them a clear name and description, and Sara will use them.
 3. **A user for Sara.** Settings > People > Add person, allow login, **not** an administrator. Log in as that user, open the profile > Security > Long-lived access tokens, and create a token.
    A non-admin token can control exposed devices but cannot change your configuration.
+   [HomeAssistant/](HomeAssistant) has blueprints and scripts for what such a user cannot do alone, like heating schedules and new to-do lists.
 4. **Address.** Use the local address, e.g. `http://192.168.1.10:8123`, or a VPN address (Tailscale works). iOS asks for local network access on first use, allow it.
 
 ### Yandex Smart Home (beta)
