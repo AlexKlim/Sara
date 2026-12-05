@@ -140,6 +140,16 @@ struct ContentView: View {
             Log.write("[app] \(scenePhase)")
             if scenePhase == .active { PowerSaver.shared.activity() } else { PowerSaver.shared.restoreBrightness() }
         }
+        // A device that reports time left but is not in "Running now" started working: Sara says once it can go there.
+        .onChange(of: runningOffPanel) { old, new in
+            guard !home.saraAsleep, !isNight(.now) else { return }
+            var announced = Set(UserDefaults.standard.stringArray(forKey: "announcedRunning") ?? [])
+            for item in NewDevices.shared.offPanelRunning where new.subtracting(old).contains(item.entity) && !announced.contains(item.entity) {
+                announced.insert(item.entity)
+                sayAloud(String(localized: "\(home.name(item)) is working, but it is not on the panel. You can add it in the panel settings."))
+            }
+            UserDefaults.standard.set(Array(announced), forKey: "announcedRunning")
+        }
         .onChange(of: running) { old, new in
             // A device that was running and stopped: show "done".
             if let finished = old.subtracting(new).first,
@@ -147,6 +157,11 @@ struct ContentView: View {
                 done = home.name(item)
             }
         }
+    }
+
+    private var runningOffPanel: Set<String> {
+        let shown = Set(panel.blocks.filter { $0.kind == .running }.flatMap(\.items).map(\.entity))
+        return Set(NewDevices.shared.offPanelRunning.filter { !shown.contains($0.entity) && home.isRunning($0) }.map(\.entity))
     }
 
     private var running: Set<String> {
