@@ -1,0 +1,141 @@
+blueprint:
+  name: DEVI floor heating weekly schedule
+  description: >-
+    Writes a weekly comfort schedule into DEVIreg Smart thermostats through the ha-devi-mqtt bridge
+    (github.com/podpalch/ha-devi-mqtt) and switches them to it. Answers only once the thermostat
+    reports the new schedule back, so a voice assistant never says it is set when it is not.
+    Needs the "DEVI schedule write" automation blueprint: mqtt.publish is admin-only, and an
+    automation runs without a user.
+  domain: script
+  source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/script/devi_floor_schedule.yaml
+  input:
+    room_names:
+      name: Room names
+      selector:
+        select: {multiple: true, custom_value: true, options: []}
+    thermostats:
+      name: Thermostats
+      description: One per room, in the same order.
+      selector:
+        device:
+          multiple: true
+          filter:
+            manufacturer: Danfoss
+            model: DeviReg Smart Thermostat
+
+fields:
+  room:
+    description: Room
+    required: true
+    selector:
+      select:
+        options: !input room_names
+  schedule:
+    description: >-
+      Comfort periods by day of the week, JSON, for example {"sat": ["09:00-15:00"], "sun": ["09:00-15:00"]}.
+      Days: mon tue wed thu fri sat sun. Times in steps of 30 minutes, up to 5 periods a day, 24:00 is the end of the day.
+      Pass the whole week: a day without periods is economy all day.
+    required: true
+    selector:
+      text:
+  comfort:
+    description: Comfort temperature, °C. Leave out if it does not change
+    selector:
+      number: {min: 5, max: 35, step: 0.5}
+  economy:
+    description: Economy temperature, °C. Leave out if it does not change
+    selector:
+      number: {min: 5, max: 35, step: 0.5}
+
+mode: queued
+variables:
+  room_names: !input room_names
+  thermostats: !input thermostats
+sequence:
+  - variables:
+      device: >-
+        {%- set ns = namespace(d='') -%}
+        {%- for name in room_names -%}
+          {%- if name | lower == room | lower and loop.index0 < thermostats | count -%}
+            {%- set ns.d = thermostats[loop.index0] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.d }}
+      # The bridge's MQTT topics are named by the serial, which is the device identifier.
+      sn: "{{ (device_attr(device, 'identifiers') | list | first)[1] if device else '' }}"
+      entities: "{{ device_entities(device) if device else [] }}"
+      comfort_entity: "{{ entities | select('match', 'number\\..*_t_comfort$') | first | default('') }}"
+      economy_entity: "{{ entities | select('match', 'number\\..*_t_economy$') | first | default('') }}"
+      week_entity: "{{ entities | select('match', 'sensor\\..*_week_schedule_json$') | first | default('') }}"
+      mode_entity: "{{ entities | select('match', 'select\\..*_control_mode$') | first | default('') }}"
+      # DEVI time code: 0x80, plus 0x40 for :30, plus the hour (24 for the end of the day).
+      parsed: >-
+        {%- set days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] -%}
+        {%- set given = schedule if schedule is mapping else schedule | from_json -%}
+        {%- set ns = namespace(week={}, errors=[], pairs=[], codes=[], end=0) -%}
+        {%- for key in given if key | lower not in days -%}
+          {%- set ns.errors = ns.errors + ['unknown day ' ~ key] -%}
+        {%- endfor -%}
+        {%- for day in days -%}
+          {%- set ns.pairs = [] -%}
+          {%- for r in given.get(day) or given.get(day | upper) or [] -%}
+            {%- set m = r | regex_findall('^\s*(\d{1,2}):(00|30)\s*-\s*(\d{1,2}):(00|30)\s*$') -%}
+            {%- set a = (m[0][0] | int * 2 + (1 if m[0][1] == '30' else 0)) if m else 0 -%}
+            {%- set b = (m[0][2] | int * 2 + (1 if m[0][3] == '30' else 0)) if m else 0 -%}
+            {%- if a < b <= 48 -%}
+              {%- set ns.pairs = ns.pairs + [[a, b]] -%}
+            {%- else -%}
+              {%- set ns.errors = ns.errors + [day ~ ' ' ~ r] -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- set ns.codes = [] -%}
+          {%- set ns.end = 0 -%}
+          {%- for p in ns.pairs | sort -%}
+            {%- if p[0] < ns.end -%}
+              {%- set ns.errors = ns.errors + [day ~ ' overlap'] -%}
+            {%- endif -%}
+            {%- set ns.end = p[1] -%}
+            {%- set ns.codes = ns.codes + ['%02x%02x' % (128 + 64 * (p[0] % 2) + p[0] // 2, 128 + 64 * (p[1] % 2) + p[1] // 2)] -%}
+          {%- endfor -%}
+          {%- if ns.codes | count > 5 -%}
+            {%- set ns.errors = ns.errors + [day ~ ' more than 5 periods'] -%}
+          {%- endif -%}
+          {%- set ns.week = dict(ns.week, **{day | upper: ns.codes}) -%}
+        {%- endfor -%}
+        {{ {'week': ns.week, 'errors': ns.errors} | to_json }}
+  - if: "{{ sn == '' or parsed.errors | count > 0 }}"
+    then:
+      - variables:
+          result:
+            error: "The schedule was not written: {{ parsed.errors | join(', ') if parsed.errors else 'unknown room' }}"
+      - stop: Bad schedule
+        response_variable: result
+  - if: "{{ comfort is defined }}"
+    then:
+      - action: number.set_value
+        target:
+          entity_id: "{{ comfort_entity }}"
+        data:
+          value: "{{ comfort }}"
+  - if: "{{ economy is defined }}"
+    then:
+      - action: number.set_value
+        target:
+          entity_id: "{{ economy_entity }}"
+        data:
+          value: "{{ economy }}"
+  # The null keeps Home Assistant from turning the JSON into a dict and publishing its Python repr:
+  # the bridge would fail to parse it and write an empty week. The bridge reads only the day keys.
+  - event: devi_schedule_write
+    event_data:
+      sn: "{{ sn }}"
+      payload: "{{ dict(parsed.week, note=none) | to_json }}"
+  - wait_template: >-
+      {{ states(week_entity) | from_json(default={}) == parsed.week and is_state(mode_entity, 'SCHEDULE') }}
+    timeout: 45
+  - variables:
+      result: >-
+        {{ {'done': 'The thermostat confirmed the new schedule and runs on it'} if wait.completed
+           else {'error': 'The thermostat did not confirm the new schedule in 45 seconds. It may not be written, check the DEVI app'} }}
+  - stop: Schedule
+    response_variable: result

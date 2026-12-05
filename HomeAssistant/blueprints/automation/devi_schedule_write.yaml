@@ -1,0 +1,49 @@
+blueprint:
+  name: DEVI schedule write
+  description: >-
+    The other half of the "DEVI floor heating weekly schedule" script blueprint. The script fires the
+    devi_schedule_write event, and this automation publishes the week to the ha-devi-mqtt bridge and
+    switches the thermostat to its schedule. mqtt.publish is admin-only, and an automation runs without
+    a user, so a non-admin voice assistant user can still change the schedule. Firing events through
+    the API needs an admin, so only scripts can start it.
+  domain: automation
+  source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/automation/devi_schedule_write.yaml
+  input:
+    thermostats:
+      name: Thermostats
+      description: Only these thermostats are written.
+      selector:
+        device:
+          multiple: true
+          filter:
+            manufacturer: Danfoss
+            model: DeviReg Smart Thermostat
+
+mode: queued
+triggers:
+  - trigger: event
+    event_type: devi_schedule_write
+variables:
+  thermostats: !input thermostats
+  # The serial is the device identifier. Home Assistant renders it as a number.
+  climate: >-
+    {%- set ns = namespace(c='') -%}
+    {%- for d in thermostats -%}
+      {%- if (device_attr(d, 'identifiers') | list | first)[1] | string == trigger.event.data.sn | string -%}
+        {%- set ns.c = device_entities(d) | select('match', 'climate\\.') | first | default('') -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {{ ns.c }}
+conditions:
+  - condition: template
+    value_template: "{{ climate != '' }}"
+actions:
+  - action: mqtt.publish
+    data:
+      topic: "devi/command/{{ trigger.event.data.sn }}/sensor_week_schedule"
+      payload: "{{ trigger.event.data.payload }}"
+  - action: climate.set_preset_mode
+    target:
+      entity_id: "{{ climate }}"
+    data:
+      preset_mode: SCHEDULE

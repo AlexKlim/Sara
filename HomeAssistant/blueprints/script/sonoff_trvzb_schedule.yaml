@@ -1,0 +1,170 @@
+blueprint:
+  name: Sonoff TRVZB weekly schedule
+  description: >-
+    Writes a daily schedule into Sonoff TRVZB radiator valves (Zigbee2MQTT) and switches them to it,
+    or turns the schedule off. The schedule lives in the valve itself, so it keeps working without
+    Home Assistant. A voice assistant can call it with room names.
+  domain: script
+  source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/script/sonoff_trvzb_schedule.yaml
+  input:
+    radiators:
+      name: Radiator valves
+      description: TRVZB valves from Zigbee2MQTT.
+      selector:
+        device:
+          multiple: true
+          filter:
+            manufacturer: SONOFF
+            model: Zigbee thermostatic radiator valve
+    room_names:
+      name: Room names
+      description: One name per valve, in the same order. These are the names the script takes.
+      selector:
+        select:
+          multiple: true
+          custom_value: true
+          options: []
+
+fields:
+  rooms:
+    description: Rooms
+    required: true
+    selector:
+      select:
+        multiple: true
+        options: !input room_names
+  schedule:
+    description: >-
+      The schedule of a day: "HH:MM/temperature" transitions separated by spaces, 1 to 6 of them.
+      The first is always 00:00, times go up, temperature 4-35 in steps of 0.5.
+      Example "00:00/20 07:00/24 23:00/20": 20 from midnight, 24 from 7:00, 20 again from 23:00.
+      Leave out with manual.
+    selector:
+      text:
+  days:
+    description: Days of the week, all by default
+    selector:
+      select:
+        multiple: true
+        options: [mon, tue, wed, thu, fri, sat, sun]
+  manual:
+    description: true turns the schedule off, the valve keeps one temperature (set it with the usual thermostat command)
+    selector:
+      boolean:
+
+mode: queued
+variables:
+  radiators: !input radiators
+  room_names: !input room_names
+sequence:
+  - variables:
+      devices: >-
+        {%- set ns = namespace(map={}, out=[]) -%}
+        {%- for name in room_names -%}
+          {%- if loop.index0 < radiators | count -%}
+            {%- set ns.map = dict(ns.map, **{name | lower: radiators[loop.index0]}) -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- for r in ([rooms] if rooms is string else rooms) -%}
+          {%- if r | lower in ns.map -%}
+            {%- set ns.out = ns.out + [ns.map[r | lower]] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      day_names: >-
+        {%- set map = {'mon': 'monday', 'tue': 'tuesday', 'wed': 'wednesday', 'thu': 'thursday', 'fri': 'friday', 'sat': 'saturday', 'sun': 'sunday'} -%}
+        {%- set given = days if days is defined and days else map.keys() | list -%}
+        {%- set ns = namespace(out=[]) -%}
+        {%- for d in ([given] if given is string else given) if d | lower in map -%}
+          {%- set ns.out = ns.out + [map[d | lower]] -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      climates: >-
+        {%- set ns = namespace(out=[]) -%}
+        {%- for d in devices -%}
+          {%- set ns.out = ns.out + (device_entities(d) | select('match', 'climate\\.') | list) -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      day_texts: >-
+        {%- set ns = namespace(out=[]) -%}
+        {%- for d in devices -%}
+          {%- set ns.out = ns.out + (device_entities(d) | select('match', 'text\\..*_weekly_schedule_(' ~ day_names | join('|') ~ ')$') | list) -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      today_texts: >-
+        {%- set today = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'][now().weekday()] -%}
+        {%- set ns = namespace(out=[]) -%}
+        {%- for d in devices -%}
+          {%- set ns.out = ns.out + (device_entities(d) | select('match', 'text\\..*_weekly_schedule_' ~ today ~ '$') | list) -%}
+        {%- endfor -%}
+        {{ ns.out }}
+      parsed: >-
+        {%- set ns = namespace(out=[], errors=[], last=-1) -%}
+        {%- set tokens = (schedule | default('')).split() -%}
+        {%- if not (1 <= tokens | count <= 6) -%}
+          {%- set ns.errors = ns.errors + ['1 to 6 transitions are needed'] -%}
+        {%- endif -%}
+        {%- for t in tokens -%}
+          {%- set m = t | regex_findall('^(\d{1,2}):(\d{2})/(\d{1,2}(?:\.[05])?)$') -%}
+          {%- set mins = (m[0][0] | int * 60 + m[0][1] | int) if m else -1 -%}
+          {%- set temp = (m[0][2] | float) if m else 0 -%}
+          {%- if not m or m[0][0] | int > 23 or m[0][1] | int > 59 or not (4 <= temp <= 35) -%}
+            {%- set ns.errors = ns.errors + ['bad transition ' ~ t] -%}
+          {%- elif loop.first and mins != 0 -%}
+            {%- set ns.errors = ns.errors + ['the first transition must be at 00:00'] -%}
+          {%- elif mins <= ns.last -%}
+            {%- set ns.errors = ns.errors + ['times do not go up: ' ~ t] -%}
+          {%- else -%}
+            {%- set ns.out = ns.out + ['%02d:%02d/%s' % (mins // 60, mins % 60, (temp | int) if temp == temp | int else temp)] -%}
+          {%- endif -%}
+          {%- set ns.last = mins -%}
+        {%- endfor -%}
+        {{ {'value': ns.out | join(' '), 'errors': ns.errors} | to_json }}
+      is_manual: "{{ manual | default(false) | bool }}"
+  - if: "{{ climates | count == 0 or day_names | count == 0 or (not is_manual and parsed.errors | count > 0) }}"
+    then:
+      - variables:
+          result:
+            error: >-
+              The schedule was not written: {{ 'unknown room' if climates | count == 0
+              else 'unknown days' if day_names | count == 0 else parsed.errors | join(', ') }}
+      - stop: Bad schedule
+        response_variable: result
+  - if: "{{ is_manual }}"
+    then:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: "{{ climates }}"
+        data:
+          hvac_mode: heat
+      - variables:
+          result:
+            ok: The schedule is off
+      - stop: Done
+        response_variable: result
+  - action: text.set_value
+    target:
+      entity_id: "{{ day_texts }}"
+    data:
+      value: "{{ parsed.value }}"
+  - delay: 5
+  - action: climate.set_hvac_mode
+    target:
+      entity_id: "{{ climates }}"
+    data:
+      hvac_mode: auto
+  # A TRVZB switched to auto applies the schedule it had before; writing today's day again makes it re-read.
+  - delay: 3
+  - repeat:
+      for_each: "{{ today_texts }}"
+      sequence:
+        - action: text.set_value
+          target:
+            entity_id: "{{ repeat.item }}"
+          data:
+            value: "{{ states(repeat.item) }}"
+  - variables:
+      result:
+        ok: "Written: {{ parsed.value }}"
+  - stop: Done
+    response_variable: result

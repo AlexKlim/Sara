@@ -1,0 +1,114 @@
+# automations.yaml.
+
+- id: washer_done
+  alias: The washer is done
+  use_blueprint:
+    path: sara/announce_state.yaml
+    input:
+      # hOn mode: 1 ready, 2 running, 7 finished.
+      entity: sensor.washer_mode
+      from_states: ["2"]
+      to_states: ["1", "7"]
+      message: The washer is done
+      notify: [notify.mobile_app_phone]
+      speak:
+        - action: media_player.play_media
+          target:
+            entity_id: media_player.yandex_station
+          data:
+            media_content_id: "{{ message }}"
+            media_content_type: text
+      follow_up_entity: sensor.dryer_mode
+      follow_up_state: "2"
+      follow_up_timeout: {minutes: 10}
+      follow_up_message: Don't forget to move the laundry to the dryer
+
+- id: printer_status
+  alias: Printer status
+  use_blueprint:
+    path: sara/announce_state.yaml
+    input:
+      entity: sensor.printer_print_status
+      from_states: [running]
+      to_states: [finish, failed, pause]
+      message: >-
+        {{ {'finish': 'The print is done',
+            'failed': 'The print stopped with an error',
+            'pause': 'The printer paused the print'}[trigger.to_state.state] }}
+      notify: [notify.mobile_app_phone]
+      speak:
+        - action: media_player.play_media
+          target:
+            entity_id: media_player.yandex_station
+          data:
+            media_content_id: "{{ message }}"
+            media_content_type: text
+      # Prints often end at night.
+      speak_after: "10:00:00"
+      speak_before: "23:00:00"
+
+- id: printer_light_off
+  alias: Printer light off after a print
+  mode: restart
+  triggers:
+    - trigger: state
+      entity_id: sensor.printer_print_status
+      to: finish
+  actions:
+    - action: light.turn_off
+      target:
+        entity_id: light.printer_chamber_light
+
+- id: fridge_door_open
+  alias: The fridge door is open
+  use_blueprint:
+    path: sara/announce_state.yaml
+    input:
+      entity: binary_sensor.kitchen_fridge_door
+      to_states: ["on"]
+      duration: {minutes: 2}
+      message: The fridge door has been open for two minutes
+      notify: [notify.mobile_app_phone]
+
+# Fires only when crossing the limit upwards, so the cool-down after power-on stays quiet.
+- id: fridge_too_warm
+  alias: The fridge is too warm
+  mode: queued
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.kitchen_fridge_temperature
+      above: 8
+      for: "00:30:00"
+  actions:
+    - action: notify.send_message
+      target:
+        entity_id: notify.mobile_app_phone
+      data:
+        message: "The fridge has been at {{ trigger.to_state.state }} °C for half an hour"
+
+- id: ipad_charging
+  alias: iPad charging 40-80%
+  use_blueprint:
+    path: sara/battery_charge_window.yaml
+    input:
+      battery: sensor.wall_ipad_battery_level
+      plug: switch.ipad_plug
+
+- id: devi_schedule_write
+  alias: DEVI schedule write
+  use_blueprint:
+    path: sara/devi_schedule_write.yaml
+    input:
+      thermostats:
+        - 4e5f60718293a4b5c6d7e8f90a1b2c3d # DeviReg bathroom
+        - 5f60718293a4b5c6d7e8f90a1b2c3d4e # DeviReg hall
+
+- id: living_room_radiators_room_temperature
+  alias: Living room radiators follow the room sensor
+  use_blueprint:
+    path: sara/trv_room_temperature.yaml
+    input:
+      sensor: sensor.living_room_temperature
+      inputs:
+        - number.living_room_radiator_external_temperature_input
+        - number.kitchen_radiator_external_temperature_input

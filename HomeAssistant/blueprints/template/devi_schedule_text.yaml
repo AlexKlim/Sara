@@ -1,0 +1,73 @@
+blueprint:
+  name: DEVI weekly schedule as text
+  description: >-
+    A sensor with a DEVIreg Smart thermostat's mode, temperatures and weekly comfort periods in plain words,
+    for a voice assistant. The ha-devi-mqtt bridge only gives DEVI time codes
+    (sensor.devireg_<serial>_week_schedule_json). Day names and words are inputs, so the text can be in any language.
+  domain: template
+  source_url: https://github.com/AlexKlim/Sara/blob/main/HomeAssistant/blueprints/template/devi_schedule_text.yaml
+  input:
+    thermostat:
+      name: Thermostat
+      selector:
+        device:
+          filter:
+            manufacturer: Danfoss
+            model: DeviReg Smart Thermostat
+    day_names:
+      name: Day names, Monday to Sunday
+      default: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+      selector:
+        select: {multiple: true, custom_value: true, options: []}
+    mode_word:
+      name: Word for "mode"
+      default: mode
+      selector:
+        text: {}
+    comfort_word:
+      name: Word for "comfort"
+      default: comfort
+      selector:
+        text: {}
+    economy_word:
+      name: Word for "economy"
+      default: economy
+      selector:
+        text: {}
+    none_word:
+      name: Word for a day without periods
+      default: none
+      selector:
+        text: {}
+
+variables:
+  thermostat: !input thermostat
+  entities: "{{ device_entities(thermostat) }}"
+  day_names: !input day_names
+  words:
+    mode: !input mode_word
+    comfort: !input comfort_word
+    economy: !input economy_word
+    none: !input none_word
+sensor:
+  state: >-
+    {%- set find = namespace(e={}) -%}
+    {%- for key, pattern in {'week': 'sensor\\..*_week_schedule_json$', 'mode': 'select\\..*_control_mode$',
+                             'comfort': 'number\\..*_t_comfort$', 'economy': 'number\\..*_t_economy$'}.items() -%}
+      {%- set find.e = dict(find.e, **{key: entities | select('match', pattern) | first | default('')}) -%}
+    {%- endfor -%}
+    {%- set week = states(find.e.week) | from_json(default={}) -%}
+    {%- set ns = namespace(days=[]) -%}
+    {%- for key in ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] -%}
+      {%- set ns.periods = [] -%}
+      {%- for code in week.get(key, []) -%}
+        {%- set t = namespace(s=[]) -%}
+        {%- for b in [code[:2] | int(base=16), code[2:] | int(base=16)] -%}
+          {%- set t.s = t.s + ['%02d:%02d' % (b % 32, (b // 32) % 4 * 15)] -%}
+        {%- endfor -%}
+        {%- set ns.periods = ns.periods + [t.s | join('-')] -%}
+      {%- endfor -%}
+      {%- set ns.days = ns.days + [day_names[loop.index0] ~ ' ' ~ (ns.periods | join(' ') or words.none)] -%}
+    {%- endfor -%}
+    {{ (words.mode ~ ' ' ~ states(find.e.mode) ~ ', ' ~ words.comfort ~ ' ' ~ states(find.e.comfort)
+       ~ ', ' ~ words.economy ~ ' ' ~ states(find.e.economy) ~ '. ' ~ ns.days | join(', '))[:255] }}
