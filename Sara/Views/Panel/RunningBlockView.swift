@@ -18,11 +18,13 @@ struct RunningBlockView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
                         ForEach(running, id: \.element.id) { index, item in
                             compactCard(item, accent: Theme.accents[index % Theme.accents.count])
+                                .task(id: home.isRunning(item)) { await home.loadRunStart(item) }
                         }
                     }
                 } else {
                     ForEach(running, id: \.element.id) { index, item in
                         card(item, accent: Theme.accents[index % Theme.accents.count])
+                            .task(id: home.isRunning(item)) { await home.loadRunStart(item) }
                     }
                 }
             }
@@ -81,10 +83,10 @@ struct RunningBlockView: View {
                     }
                 }
                 Spacer()
-                if let progress {
-                    Text((progress / 100).formatted(.percent.precision(.fractionLength(0)))).font(.system(size: 32, weight: .semibold))
-                } else if home.isWaiting(item) {
+                if home.isWaiting(item) {
                     Text("Done").font(.system(size: 32, weight: .semibold))
+                } else if let progress {
+                    Text((progress / 100).formatted(.percent.precision(.fractionLength(0)))).font(.system(size: 32, weight: .semibold))
                 } else if let minutes {
                     Text(Self.duration(minutes)).font(.system(size: 32, weight: .semibold))
                 }
