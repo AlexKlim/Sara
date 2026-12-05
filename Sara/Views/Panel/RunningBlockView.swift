@@ -18,13 +18,13 @@ struct RunningBlockView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
                         ForEach(running, id: \.element.id) { index, item in
                             compactCard(item, accent: Theme.accents[index % Theme.accents.count])
-                                .task(id: home.isRunning(item)) { await home.loadRunStart(item) }
+                                .task(id: home.isRunning(item) && (home.minutesLeft(item.entity) ?? 0) > 0) { await home.loadRunStart(item) }
                         }
                     }
                 } else {
                     ForEach(running, id: \.element.id) { index, item in
                         card(item, accent: Theme.accents[index % Theme.accents.count])
-                            .task(id: home.isRunning(item)) { await home.loadRunStart(item) }
+                            .task(id: home.isRunning(item) && (home.minutesLeft(item.entity) ?? 0) > 0) { await home.loadRunStart(item) }
                     }
                 }
             }

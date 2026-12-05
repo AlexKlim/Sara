@@ -172,6 +172,8 @@ import Foundation
     /// of history: from when its status last turned to working, or, without a status, after the last time nothing was left.
     /// The status goes first: some devices keep the last time left while idle.
     func loadRunStart(_ item: PanelItem) async {
+        // A run that ended takes its start with it, whatever the next lookup gets.
+        runTotals[item.entity] = nil
         guard item.progress == nil, isRunning(item), let api,
               let left = minutesLeft(item.entity), let value = number(item.entity), value > 0 else { return }
         let active = activeEntity(item)
@@ -180,7 +182,8 @@ import Foundation
         let points = history[item.entity] ?? []
         var run: [Double]
         if let active, let states = history[active],
-           let idle = states.lastIndex(where: { !Self.working.contains($0.state.lowercased()) }), idle + 1 < states.count {
+           let idle = states.lastIndex(where: { !Self.working.contains($0.state.lowercased()) && !["unknown", "unavailable"].contains($0.state) }),
+           idle + 1 < states.count {
             // The time left is set as the run starts, a moment before or after the status.
             let start = states[idle + 1].date - 60
             run = points.filter { $0.date >= start }.compactMap { Double($0.state) }
