@@ -10,6 +10,9 @@ import Foundation
             if ids != entityIDs { entityIDs = ids }
         }
     }
+    /// Time left at the start of the current run, in minutes, by time-left entity: the progress of a device
+    /// without its own progress sensor (an AMS drying filament).
+    private(set) var runTotals: [String: Double] = [:]
     /// Changes only when entities come or go, e.g. when a device is added.
     private(set) var entityIDs: Set<String> = []
     private var haStates: [String: HAState] = [:]
@@ -158,6 +161,39 @@ import Foundation
         return formatter.date(from: text)
     }
 
+    /// Percent done: the device's own progress sensor, or the time left now against the time left at the start.
+    func progress(_ item: PanelItem) -> Double? {
+        if let value = number(item.progress) { return value }
+        guard isRunning(item), let total = runTotals[item.entity], let left = minutesLeft(item.entity) else { return nil }
+        return 100 * (1 - left / max(total, left))
+    }
+
+    /// Finds the time left at the start of the current run of a device without a progress sensor, in the last day
+    /// of history: from when its status last turned to working, or, without a status, after the last time nothing was left.
+    /// The status goes first: some devices keep the last time left while idle.
+    func loadRunStart(_ item: PanelItem) async {
+        // A run that ended takes its start with it, whatever the next lookup gets.
+        runTotals[item.entity] = nil
+        guard item.progress == nil, isRunning(item), let api,
+              let left = minutesLeft(item.entity), let value = number(item.entity), value > 0 else { return }
+        let active = activeEntity(item)
+        guard let history = try? await api.history([item.entity] + [active].compactMap { $0 }, from: .now - 86_400, to: .now),
+              !Task.isCancelled else { return }
+        let points = history[item.entity] ?? []
+        var run: [Double]
+        if let active, let states = history[active],
+           let idle = states.lastIndex(where: { !Self.working.contains($0.state.lowercased()) && !["unknown", "unavailable"].contains($0.state) }),
+           idle + 1 < states.count {
+            // The time left is set as the run starts, a moment before or after the status.
+            let start = states[idle + 1].date - 60
+            run = points.filter { $0.date >= start }.compactMap { Double($0.state) }
+            if run.isEmpty { run = points.last { $0.date < start }.flatMap { Double($0.state) }.map { [$0] } ?? [] }
+        } else {
+            run = Array(points.compactMap { Double($0.state) }.reversed().prefix { $0 > 0 })
+        }
+        runTotals[item.entity] = max(left, (run.max() ?? 0) * left / value)
+    }
+
     /// A running device is shown while its `active` sensor says so, or, without one,
     /// while it has time left or is between 0 and 100 percent.
     func isRunning(_ item: PanelItem) -> Bool {
@@ -184,9 +220,12 @@ import Foundation
     private static let held = ["pause", "paused", "delayed start"]
 
     private func activeState(_ item: PanelItem) -> String? {
+        activeEntity(item).flatMap { state($0)?.lowercased() }
+    }
+
+    private func activeEntity(_ item: PanelItem) -> String? {
         let own = item.base.map { "binary_sensor.\($0)status" }.flatMap { state($0) == nil ? nil : $0 }
-        let id = item.active.flatMap { $0.contains("door") ? nil : $0 } ?? own
-        return id.flatMap { state($0)?.lowercased() }
+        return item.active.flatMap { $0.contains("door") ? nil : $0 } ?? own
     }
 
     /// Nothing left, and the progress, if there is one, is full. A washer stays "on" after this until it is switched off.

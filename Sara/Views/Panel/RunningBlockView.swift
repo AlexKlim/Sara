@@ -18,11 +18,13 @@ struct RunningBlockView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
                         ForEach(running, id: \.element.id) { index, item in
                             compactCard(item, accent: Theme.accents[index % Theme.accents.count])
+                                .task(id: home.isRunning(item) && (home.minutesLeft(item.entity) ?? 0) > 0) { await home.loadRunStart(item) }
                         }
                     }
                 } else {
                     ForEach(running, id: \.element.id) { index, item in
                         card(item, accent: Theme.accents[index % Theme.accents.count])
+                            .task(id: home.isRunning(item) && (home.minutesLeft(item.entity) ?? 0) > 0) { await home.loadRunStart(item) }
                     }
                 }
             }
@@ -30,7 +32,7 @@ struct RunningBlockView: View {
     }
 
     private func compactCard(_ item: PanelItem, accent: Color) -> some View {
-        let progress = home.number(item.progress)
+        let progress = home.progress(item)
         let minutes = home.minutesLeft(item.entity)
         let value = home.isWaiting(item) ? String(localized: "Done") : progress.map { ($0 / 100).formatted(.percent.precision(.fractionLength(0))) } ?? minutes.map(Self.duration)
         return VStack(alignment: .leading, spacing: 10) {
@@ -66,7 +68,7 @@ struct RunningBlockView: View {
     }
 
     private func card(_ item: PanelItem, accent: Color) -> some View {
-        let progress = home.number(item.progress)
+        let progress = home.progress(item)
         let minutes = home.minutesLeft(item.entity)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
@@ -81,10 +83,10 @@ struct RunningBlockView: View {
                     }
                 }
                 Spacer()
-                if let progress {
-                    Text((progress / 100).formatted(.percent.precision(.fractionLength(0)))).font(.system(size: 32, weight: .semibold))
-                } else if home.isWaiting(item) {
+                if home.isWaiting(item) {
                     Text("Done").font(.system(size: 32, weight: .semibold))
+                } else if let progress {
+                    Text((progress / 100).formatted(.percent.precision(.fractionLength(0)))).font(.system(size: 32, weight: .semibold))
                 } else if let minutes {
                     Text(Self.duration(minutes)).font(.system(size: 32, weight: .semibold))
                 }
