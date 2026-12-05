@@ -1945,6 +1945,16 @@
         }
       }
     },
+    "Chime when Sara hears her name" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сигнал, когда Сара услышала имя"
+          }
+        }
+      }
+    },
     "City" : {
       "extractionState" : "stale",
       "localizations" : {
