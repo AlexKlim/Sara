@@ -15,5 +15,10 @@
 	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- The app's own keychain group, listed so the list widget may read the Home Assistant address and token. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)org.sara-home.Sara</string>
+	</array>
 </dict>
 </plist>
