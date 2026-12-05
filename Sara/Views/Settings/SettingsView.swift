@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage("speakerEntity") private var speakerEntity = ""
     @AppStorage("wakeEnabled") private var wakeEnabled = true
     @AppStorage("wakeWord") private var wakeWord = ""
+    @AppStorage("wakeChime") private var wakeChime = false
     @AppStorage("followUpSeconds") private var followUpSeconds = 20.0
     @AppStorage("language") private var language = ""
     @AppStorage("voiceEngine") private var voiceEngine = ""
@@ -197,6 +198,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Listen for the wake word", isOn: $wakeEnabled)
                 TextField("Wake word", text: $wakeWord, prompt: Text("Sara"))
+                Toggle("Chime when Sara hears her name", isOn: $wakeChime)
                 Stepper("After a reply, listens without it for \(Int(followUpSeconds)) s", value: $followUpSeconds, in: 0...60, step: 5)
             } header: {
                 Text("Wake word")

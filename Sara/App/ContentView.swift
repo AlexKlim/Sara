@@ -34,6 +34,7 @@ struct ContentView: View {
     @AppStorage("speakerEntity") private var speakerEntity = ""
     @AppStorage("wakeEnabled") private var wakeEnabled = true
     @AppStorage("wakeWord") private var wakeWord = ""
+    @AppStorage("wakeChime") private var wakeChime = false
     @AppStorage("followUpSeconds") private var followUpSeconds = 20.0
 
     var body: some View {
@@ -300,7 +301,7 @@ struct ContentView: View {
         let word = wakeWord.trimmingCharacters(in: .whitespaces)
         Task {
             await voice.listen(for: word.isEmpty ? String(localized: "Sara") : word,
-                               onWake: { if !isNight(.now) { voice.chime() }; wakePanel(); pauseMusic(); showTalk = true },
+                               onWake: { if wakeChime, !isNight(.now) { voice.chime() }; wakePanel(); pauseMusic(); showTalk = true },
                                onCommand: { respond($0, spoken: true, followUp: $1) })
         }
     }

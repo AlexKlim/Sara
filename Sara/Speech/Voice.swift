@@ -177,7 +177,7 @@ import Speech
 
     // MARK: Speech out
 
-    /// A short two-note sound: Sara heard her name and listens to the command.
+    /// A short two-note chime: Sara heard her name and listens to the command.
     func chime() {
         guard startEngine(), let buffer = Self.chimeBuffer else { return }
         // Plugged in again each time: a connection made before iOS reconfigures audio stays silent.
