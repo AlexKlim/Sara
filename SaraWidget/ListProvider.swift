@@ -18,15 +18,9 @@ struct ListProvider: AppIntentTimelineProvider {
 
     private func entry(_ configuration: ListSettings) async -> ListEntry {
         var list = configuration.list
-        if list == nil { list = await defaultList() }
+        if list == nil { list = await WidgetStore.defaultList() }
         guard let list else { return ListEntry(date: .now, list: nil, items: [], pending: [:], page: 0, fresh: true) }
         let (items, fresh) = await WidgetStore.items(list.id)
         return ListEntry(date: .now, list: list, items: items, pending: WidgetStore.pending(list.id), page: WidgetStore.page(list.id), fresh: fresh)
-    }
-
-    /// Until a list is picked: the shopping list, else the first one. Offline, the shopping list from the cache.
-    private func defaultList() async -> TodoList? {
-        guard let lists = try? await WidgetStore.lists() else { return TodoList(id: "todo.shopping_list", name: String(localized: "Shopping")) }
-        return (lists.first { $0.id == "todo.shopping_list" } ?? lists.first).map { TodoList(id: $0.id, name: $0.name) }
     }
 }

@@ -49,15 +49,37 @@ enum WidgetStore {
             do {
                 _ = try await request("/api/services/todo/update_item",
                                       ["entity_id": list, "item": uid, "status": done ? "completed" : "needs_action"])
-            } catch is StatusError {
+                cache(uid, done: done, in: list)
+            } catch let error as StatusError where error.code < 500 && error.code != 429 {
                 // Home Assistant refused it, e.g. the item was removed elsewhere: nothing to retry.
             } catch {
                 return
             }
             var left = pending(list)
-            left[uid] = nil
+            // A newer tap may have changed it while this one was sent.
+            if left[uid] == done { left[uid] = nil }
             defaults?.set(left, forKey: "pending." + list)
         }
+    }
+
+    /// Keeps a sent check in the last list, so a failed read later does not undo it on screen.
+    private static func cache(_ uid: String, done: Bool, in list: String) {
+        guard let data = defaults?.data(forKey: "items." + list),
+              let items = try? JSONDecoder().decode([WidgetItem].self, from: data) else { return }
+        let updated = items.map { $0.uid == uid ? WidgetItem(uid: $0.uid, summary: $0.summary, done: done) : $0 }
+        if let data = try? JSONEncoder().encode(updated) { defaults?.set(data, forKey: "items." + list) }
+    }
+
+    /// Until a list is picked in the settings: the shopping list, else the first one. Offline, the one it picked last.
+    static func defaultList() async -> TodoList? {
+        guard let lists = try? await lists() else {
+            let id = defaults?.string(forKey: "defaultList") ?? "todo.shopping_list"
+            return TodoList(id: id, name: defaults?.string(forKey: "defaultListName") ?? String(localized: "Shopping"))
+        }
+        guard let list = lists.first(where: { $0.id == "todo.shopping_list" }) ?? lists.first else { return nil }
+        defaults?.set(list.id, forKey: "defaultList")
+        defaults?.set(list.name, forKey: "defaultListName")
+        return TodoList(id: list.id, name: list.name)
     }
 
     /// The to-do lists of Home Assistant, for the widget's settings.
@@ -68,7 +90,7 @@ enum WidgetStore {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    struct StatusError: Error {}
+    struct StatusError: Error { let code: Int }
 
     private static func request(_ path: String, _ body: [String: Any]?) async throws -> Data {
         let base = secret("widgetHAURL")
@@ -79,7 +101,8 @@ enum WidgetStore {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { throw StatusError() }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw StatusError(code: status) }
         return data
     }
 
