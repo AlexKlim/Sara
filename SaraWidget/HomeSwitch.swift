@@ -8,5 +8,5 @@ struct HomeSwitch: AppEntity {
     let name: String
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 
-    var symbol: String { id.hasPrefix("light.") ? "lightbulb.fill" : "power" }
+    func symbol(on: Bool) -> String { id.hasPrefix("light.") ? (on ? "lightbulb.fill" : "lightbulb") : "power" }
 }
