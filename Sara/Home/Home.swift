@@ -101,6 +101,8 @@ import Foundation
         states = haStates.merging(yandexStates) { ha, _ in ha }
         // A to-do entity's state is its count of open items: it changes whenever an item is added or checked.
         if (Array(event.added.keys) + Array(event.changed.keys) + Array(event.removed)).contains(where: { $0.hasPrefix("todo.") }) { WidgetSync.listsChanged() }
+        if (Array(event.added.keys) + event.changed.filter { $0.value.state != nil }.map(\.key))
+            .contains(where: { WidgetSync.switchDomains.contains(PanelItem.domain($0)) }) { WidgetSync.switchesChanged() }
     }
 
     /// Home Assistant by REST unless the subscription is live, Yandex every third time (slower, rate limited).

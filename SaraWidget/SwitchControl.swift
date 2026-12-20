@@ -9,7 +9,7 @@ struct SwitchControl: ControlWidget {
         AppIntentControlConfiguration(kind: Self.kind, provider: SwitchValueProvider()) { state in
             ControlWidgetToggle(state.device?.name ?? String(localized: "Switch"), isOn: state.isOn,
                                 action: ToggleSwitch(device: state.device)) { isOn in
-                Label(isOn ? String(localized: "On") : String(localized: "Off"), systemImage: state.device?.symbol ?? "power")
+                Label(isOn ? String(localized: "On") : String(localized: "Off"), systemImage: state.device?.symbol(on: isOn) ?? "power")
             }
         }
         .displayName("Switch")
