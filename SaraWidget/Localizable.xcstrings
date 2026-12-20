@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A Home Assistant light or switch." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свет или выключатель из Home Assistant."
+          }
+        }
+      }
+    },
     "A Home Assistant list. Tap an item when it is bought." : {
       "localizations" : {
         "ru" : {
@@ -37,6 +47,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вычеркнуть"
+          }
+        }
+      }
+    },
+    "Device" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройство"
           }
         }
       }
@@ -81,6 +101,26 @@
         }
       }
     },
+    "Off" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        }
+      }
+    },
+    "On" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкл."
+          }
+        }
+      }
+    },
     "Page" : {
       "localizations" : {
         "ru" : {
@@ -107,6 +147,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Покупки"
+          }
+        }
+      }
+    },
+    "Switch" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключатель"
+          }
+        }
+      }
+    },
+    "Turn on or off" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить или выключить"
           }
         }
       }

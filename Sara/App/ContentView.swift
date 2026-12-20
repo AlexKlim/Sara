@@ -78,6 +78,7 @@ struct ContentView: View {
             if PowerSaver.isWallPanel { BatteryReporter.report() }
         }
         .onChange(of: panelData) { panel = Panel.decoded(panelData) }
+        .onChange(of: panel, initial: true) { WidgetSync.share(panel: panel) }
         .onChange(of: home.saraAsleep) { applyWakeWord() }
         // Entities come and go when a device is added: look for new devices then, and on every start.
         .onChange(of: home.entityIDs, initial: true) {
