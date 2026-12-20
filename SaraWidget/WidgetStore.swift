@@ -101,16 +101,18 @@ enum WidgetStore {
         }
     }
 
-    static func isOn(_ id: String) async throws -> Bool {
-        try JSONDecoder().decode(EntityState.self, from: try await request("/api/states/" + id, nil)).state == "on"
+    static func isOn(_ id: String, timeout: TimeInterval = 15) async throws -> Bool {
+        try JSONDecoder().decode(EntityState.self, from: try await request("/api/states/" + id, nil, timeout: timeout)).state == "on"
     }
 
     static func turn(_ id: String, on: Bool) async throws {
-        // A shortcut can pass any entity here, not only one from the list.
-        guard switchDomains.contains(domain(id)) else { return }
+        // A shortcut can pass any entity here, not only one from the list, or several joined by commas.
+        guard id.wholeMatch(of: /[a-z0-9_]+\.[a-z0-9_]+/) != nil, switchDomains.contains(domain(id)) else { return }
         _ = try await request("/api/services/homeassistant/turn_" + (on ? "on" : "off"), ["entity_id": id])
         // A light reports its new state a moment later. Asked at once, the toggle would show the old one.
-        for _ in 0..<10 where try await isOn(id) != on {
+        let deadline = Date.now + 3
+        while Date.now < deadline {
+            if (try? await isOn(id, timeout: max(deadline.timeIntervalSinceNow, 0.5))) == on { return }
             try await Task.sleep(for: .milliseconds(300))
         }
     }
@@ -128,10 +130,10 @@ enum WidgetStore {
 
     struct StatusError: Error { let code: Int }
 
-    private static func request(_ path: String, _ body: [String: Any]?) async throws -> Data {
+    private static func request(_ path: String, _ body: [String: Any]?, timeout: TimeInterval = 15) async throws -> Data {
         let base = secret("widgetHAURL")
         guard !base.isEmpty, let url = URL(string: base + path) else { throw NotConnected() }
-        var request = URLRequest(url: url, timeoutInterval: 15)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = body == nil ? "GET" : "POST"
         request.setValue("Bearer \(secret("haToken"))", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
