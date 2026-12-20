@@ -2,7 +2,6 @@ import SwiftUI
 import WidgetKit
 
 /// A Home Assistant to-do list on the Home Screen, e.g. the shopping list, with items to check off.
-@main
 struct ListWidget: Widget {
     static let kind = "list"
 

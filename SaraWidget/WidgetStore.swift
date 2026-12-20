@@ -84,18 +84,56 @@ enum WidgetStore {
 
     /// The to-do lists of Home Assistant, for the widget's settings.
     static func lists() async throws -> [(id: String, name: String)] {
-        let states = try JSONDecoder().decode([ListState].self, from: try await request("/api/states", nil))
-        return states.filter { $0.entity_id.hasPrefix("todo.") }
+        try await entities(["todo"])
+    }
+
+    /// What a Control Center toggle may turn on and off. Never locks, covers or anything else.
+    private static let switchDomains: Set<String> = ["switch", "light", "input_boolean", "fan"]
+
+    /// The lights and switches of the app's panel, in its order. A tile without its own name takes Home Assistant's.
+    static func switches() async throws -> [(id: String, name: String)] {
+        let shared = (try? JSONDecoder().decode([[String]].self, from: Data(secret("widgetSwitches").utf8))) ?? []
+        let names = Dictionary(((try? await entities(switchDomains)) ?? []).map { ($0.id, $0.name) }) { a, _ in a }
+        return shared.compactMap { pair in
+            guard let id = pair.first else { return nil }
+            let name = pair.count > 1 && !pair[1].isEmpty ? pair[1] : names[id] ?? id
+            return (id, name)
+        }
+    }
+
+    static func isOn(_ id: String, timeout: TimeInterval = 15) async throws -> Bool {
+        try JSONDecoder().decode(EntityState.self, from: try await request("/api/states/" + id, nil, timeout: timeout)).state == "on"
+    }
+
+    static func turn(_ id: String, on: Bool) async throws {
+        // A shortcut can pass any entity here, not only one from the list, or several joined by commas.
+        guard id.wholeMatch(of: /[a-z0-9_]+\.[a-z0-9_]+/) != nil, switchDomains.contains(domain(id)) else { return }
+        _ = try await request("/api/services/homeassistant/turn_" + (on ? "on" : "off"), ["entity_id": id])
+        // A light reports its new state a moment later. Asked at once, the toggle would show the old one.
+        let deadline = Date.now + 3
+        while Date.now < deadline {
+            if (try? await isOn(id, timeout: max(deadline.timeIntervalSinceNow, 0.5))) == on { return }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    private static func entities(_ domains: Set<String>) async throws -> [(id: String, name: String)] {
+        let states = try JSONDecoder().decode([EntityState].self, from: try await request("/api/states", nil))
+        return states.filter { domains.contains(domain($0.entity_id)) }
             .map { ($0.entity_id, $0.attributes.friendly_name ?? $0.entity_id) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    private static func domain(_ id: String) -> String {
+        String(id.prefix { $0 != "." })
+    }
+
     struct StatusError: Error { let code: Int }
 
-    private static func request(_ path: String, _ body: [String: Any]?) async throws -> Data {
+    private static func request(_ path: String, _ body: [String: Any]?, timeout: TimeInterval = 15) async throws -> Data {
         let base = secret("widgetHAURL")
         guard !base.isEmpty, let url = URL(string: base + path) else { throw NotConnected() }
-        var request = URLRequest(url: url, timeoutInterval: 15)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = body == nil ? "GET" : "POST"
         request.setValue("Bearer \(secret("haToken"))", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -121,8 +159,9 @@ enum WidgetStore {
         struct Item: Decodable { let uid: String; let summary: String; let status: String }
     }
 
-    private struct ListState: Decodable {
+    private struct EntityState: Decodable {
         let entity_id: String
+        let state: String
         let attributes: Attributes
         struct Attributes: Decodable { let friendly_name: String? }
     }
