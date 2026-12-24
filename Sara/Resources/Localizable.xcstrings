@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "stop, cancel, enough, thanks" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "стоп, хватит, отмена, спасибо"
+          }
+        }
+      }
+    },
     "Another sensor" : {
       "extractionState" : "manual",
       "localizations" : {

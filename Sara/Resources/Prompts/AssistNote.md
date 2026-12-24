@@ -1,0 +1,1 @@
+<done_by_home_assistant>Home Assistant understood this phrase by itself and did it without you: {targets}. The next message is what the user heard.</done_by_home_assistant>

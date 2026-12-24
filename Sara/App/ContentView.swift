@@ -66,7 +66,8 @@ struct ContentView: View {
             }
         }
         .overlay { if let done { DoneAlertView(name: done) { self.done = nil } } }
-        .fullScreenCover(isPresented: $showTalk, onDismiss: voice.cancelPushToTalk) {
+        // Closing the dialog ends the conversation: then "Sara" opens it again.
+        .fullScreenCover(isPresented: $showTalk, onDismiss: { voice.cancelPushToTalk(); voice.endFollowUp() }) {
             TalkView(sara: sara, voice: voice, onAsk: { respond($0, spoken: $1) })
         }
         .sheet(isPresented: $showSettings, onDismiss: { home.start(); applyWakeWord(); buildPanelIfEmpty() }) {
@@ -130,6 +131,8 @@ struct ContentView: View {
         // An open dialog means Sara hears you without the wake word: when she stops listening, back to the panel.
         // The delay lets a finished phrase turn into work before the check.
         .onChange(of: voice.listening) {
+            // Sara hears you without the wake word only with the dialog open, so it is clear she is listening.
+            if voice.listening { showTalk = true }
             guard !voice.listening, wakeEnabled else { return }
             Task {
                 try? await Task.sleep(for: .seconds(1))
@@ -153,9 +156,13 @@ struct ContentView: View {
         }
         .onChange(of: running) { old, new in
             // A device that was running and stopped: show "done".
+            // While Home Assistant restarts, its sensors are unavailable for a moment: that is not "done".
             if let finished = old.subtracting(new).first,
-               let item = panel.blocks.flatMap(\.items).first(where: { $0.entity == finished }) {
+               let item = panel.blocks.flatMap(\.items).first(where: { $0.entity == finished }),
+               let status = home.state(item.active ?? item.entity), !["unavailable", "unknown"].contains(status) {
                 done = home.name(item)
+                Log.write("[panel] done: \(home.name(item))")
+                if !home.saraAsleep && !isNight(.now) { sayAloud(String(localized: "\(home.name(item)) is done")) }
             }
         }
     }

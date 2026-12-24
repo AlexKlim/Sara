@@ -43,6 +43,21 @@ struct HomeAssistant {
         return try JSONDecoder().decode(HAServiceResponse<Response>.self, from: reply).response
     }
 
+    /// Home Assistant's own sentence matching (Assist): a plain command like "turn on the kitchen light" is done at once,
+    /// without Claude. Returns the names of what it changed. nil when Assist did not understand the phrase,
+    /// failed on part of it, or did not answer quickly.
+    func assist(_ text: String) async -> [String]? {
+        let body: [String: Any] = ["text": text, "language": Locale.current.language.languageCode?.identifier ?? "en",
+                                   "agent_id": "conversation.home_assistant"]
+        guard let data = try? await request("POST", "/api/conversation/process", body: body, timeout: 3),
+              let response = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["response"] as? [String: Any],
+              response["response_type"] as? String == "action_done",
+              let result = response["data"] as? [String: Any], (result["failed"] as? [Any] ?? []).isEmpty
+        else { return nil }
+        let targets = (result["success"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        return targets.isEmpty ? nil : targets
+    }
+
     func registerMobileApp(_ device: [String: Any]) async throws -> String {
         let reply = try await request("POST", "/api/mobile_app/registrations", body: device)
         guard let id = try JSONDecoder().decode([String: HAValue].self, from: reply)["webhook_id"]?.string else {

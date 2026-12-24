@@ -42,12 +42,17 @@ import Speech
     /// Numbers listen() calls, so an older one finishing its authorization late can't restart recognition.
     private var listenRequest = 0
     private var watchdog: Task<Void, Never>?
+    /// Hears the default wake word in the audio. While it waits, speech recognition is off.
+    /// Other wake words have no model: recognition runs all the time and looks for them in the text.
+    private var detector: WakeWordDetector?
     private var onWake: (() -> Void)?
     /// The command, and whether it came without the wake word (a follow-up).
     private var onCommand: ((String, Bool) -> Void)?
     private var heardWakeWord = false
     /// This recognition overlapped Sara's voice: words she said are filtered out as echo.
     private var heardSara = false
+    /// The last transcript without the wake word, for the debug log: what a missed wake word turned into.
+    private var unheard = ""
     private var silence: Task<Void, Never>?
     private var followUpUntil = Date.distantPast
     /// The follow-up window from before Sara started working, to return to if the phrase was not for her.
@@ -60,7 +65,7 @@ import Speech
     private var spokenWords = Set<String>()
     private var playerFormat: AVAudioFormat?
     /// Single words that stop Sara while she speaks, without the wake word. Localized, comma-separated.
-    private static let stopWords = Set(String(localized: "stop, cancel, enough").split(separator: ",").map { word($0) })
+    private static let stopWords = Set(String(localized: "stop, cancel, enough, thanks").split(separator: ",").map { word($0) })
 
     // MARK: Push-to-talk
 
@@ -96,6 +101,16 @@ import Speech
     /// Listens all the time. On the wake word calls `onWake`; after a pause, `onCommand` with the rest of the phrase.
     func listen(for word: String, onWake: @escaping () -> Void, onCommand: @escaping (String, Bool) -> Void) async {
         wakeWord = word.lowercased()
+        if ["сара", "sara"].contains(wakeWord) {
+            if detector == nil {
+                detector = WakeWordDetector()
+                detector?.onDetect = { [weak self] in MainActor.assumeIsolated { self?.wakeDetected() } }
+                if detector == nil { Log.write("[voice] wake word model did not load") }
+            }
+        } else {
+            detector = nil
+        }
+        feed.set(detector: detector)
         self.onWake = onWake
         self.onCommand = onCommand
         listenRequest += 1
@@ -110,7 +125,7 @@ import Speech
                 try? await Task.sleep(for: .seconds(30))
                 guard let self, self.wakeWord != nil else { return }
                 // After a call, Siri or another app took the audio, or the recognizer wasn't ready, nothing else restarts these.
-                if !self.pushToTalk, !self.listening, !self.engine.isRunning || self.task == nil {
+                if !self.pushToTalk, !self.listening, !self.engine.isRunning || (self.task == nil && self.detector == nil) {
                     Log.write("[voice] watchdog: engine running: \(self.engine.isRunning), recognition: \(self.task != nil)")
                     self.begin()
                 }
@@ -121,6 +136,7 @@ import Speech
     func stopListening() {
         if wakeWord != nil { Log.write("[voice] stopped listening for the wake word") }
         wakeWord = nil
+        feed.set(detector: nil)
         watchdog?.cancel()
         if !pushToTalk { endRecognition() }
     }
@@ -163,8 +179,8 @@ import Speech
         let left = followUpUntil.timeIntervalSinceNow
         // Already taking down a phrase (e.g. the user interrupted Sara): don't drop it.
         guard wakeWord != nil, !pushToTalk, left > 0.5, text.isEmpty else { return }
-        begin()
         listening = true
+        begin()
         waitForSilence(left)
     }
 
@@ -397,10 +413,17 @@ import Speech
     }
 
     /// Starts a fresh recognition: the old transcript is dropped.
-    private func begin() {
+    /// `preroll`: it starts with the audio from just before (the wake word the detector heard).
+    private func begin(preroll: Bool = false) {
         // Ended first: with a stale task the watchdog would think recognition is still on.
         endRecognition()
         guard startEngine() else { return }
+        if detector != nil, wakeWord != nil, !pushToTalk, !listening, !speaking {
+            // Waiting for the wake word: the detector listens, recognition starts when it hears it.
+            text = ""
+            heardWakeWord = false
+            return
+        }
         let language = SpeechLanguage.chosen
         if recognizerLanguage != language {
             recognizerLanguage = language
@@ -414,6 +437,10 @@ import Speech
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        // Recognition hears a quiet or distant name as a similar word. The hint makes it pick the name.
+        if let wakeWord { request.contextualStrings = [wakeWord.capitalized] }
+        if !unheard.isEmpty { Log.write("[voice] heard without the wake word: \(unheard)") }
+        unheard = ""
         self.request = request
         text = ""
         heardWakeWord = false
@@ -422,7 +449,7 @@ import Speech
         generation += 1
         let current = generation
 
-        feed.set(request)
+        feed.set(request, preroll: preroll)
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let phrase = result?.bestTranscription.formattedString
             let done = error != nil || result?.isFinal == true
@@ -471,7 +498,7 @@ import Speech
                 begin()
                 return
             }
-            guard wakeRange != nil || own.count >= (playing ? 2 : 3) else { return }
+            guard wakeRange != nil || own.count >= (playing ? 2 : 3) else { unheard = phrase; return }
             stopSpeaking()
             listening = true
         }
@@ -482,7 +509,7 @@ import Speech
             heardWakeWord = true
             if !listening {
                 listening = true
-                Log.write("[voice] wake word")
+                Log.write("[voice] wake word in: \(phrase)")
                 onWake?()
             }
             // ponytail: assumes lowercasing keeps the length, true for Russian and English
@@ -492,6 +519,7 @@ import Speech
             said = phrase
         } else {
             // No wake word yet. Restart now and then to keep the transcript short.
+            unheard = phrase
             if Date.now.timeIntervalSince(started) > 50 { begin() }
             return
         }
@@ -501,6 +529,18 @@ import Speech
         text = said.trimmingCharacters(in: trim)
         // The command ends after a pause. Right after the bare wake word, wait longer.
         waitForSilence(text.isEmpty ? 6 : 1.5)
+    }
+
+    /// The detector heard the wake word: take down the command, starting from just before it.
+    private func wakeDetected() {
+        guard wakeWord != nil, !pushToTalk, !listening else { return }
+        if speaking { stopSpeaking() }
+        listening = true
+        begin(preroll: true)
+        heardWakeWord = true
+        Log.write("[voice] wake word")
+        onWake?()
+        waitForSilence(6)
     }
 
     private func waitForSilence(_ seconds: Double) {

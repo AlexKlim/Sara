@@ -26,6 +26,8 @@ import SwiftData
     var status: String?
     private var messages: [[String: Any]] = []
     private var tools: [[String: Any]] = []
+    /// The chat the tools and system prompt were loaded for. A chat can start with a command Home Assistant did alone.
+    private var toolsChat: UUID?
     private var system = ""
     private var lastExchange = Date.distantPast
     /// The current conversation. The main screen shows only its turns.
@@ -52,6 +54,8 @@ import SwiftData
     static let musicResumedNote = resource("MusicResumedNote", "md")
     /// Sent with a scheduled command when it is due.
     static let scheduledNote = resource("ScheduledNote", "md")
+    /// Tells Claude that Home Assistant did "{targets}" for the phrase itself.
+    static let assistNote = resource("AssistNote", "md")
     static let extractionPrompt = resource("ExtractionPrompt", "md")
     static let extractionSchema = try! JSONSerialization.jsonObject(with: Data(resource("ExtractionSchema", "json").utf8)) as! [String: Any]
 
@@ -99,6 +103,29 @@ import SwiftData
             scheduleClose(after: defaults.object(forKey: "window") as? Double ?? 150, in: context)
         }
 
+        // A plain command goes to Home Assistant's own sentence matching first: it is done in a fraction of a second.
+        // A phrase heard without the wake word may be meant for someone else, so only Claude decides on it.
+        if !withoutWakeWord, let ha = HomeAssistant.saved {
+            let t = clock.now
+            let done = await ha.assist(text)
+            let seconds = (clock.now - t) / .seconds(1)
+            turn.haSeconds += seconds
+            Log.write("[assist] \(done == nil ? "left to Claude" : "done") in \(String(format: "%.2f", seconds)) s")
+            if let done, !Task.isCancelled {
+                turn.actions.append("Assist " + done.joined(separator: ", "))
+                turn.firstTextSeconds = (clock.now - started) / .seconds(1)
+                // Its own Russian replies garble names ("Столом выключен"), so Sara says just "Done".
+                finish(turn, String(localized: "Done"))
+                // In the conversation for Claude, so "and in the hallway too" works next.
+                messages.append(["role": "user", "content": [
+                    ["type": "text", "text": text],
+                    ["type": "text", "text": Self.assistNote.replacingOccurrences(of: "{targets}", with: done.joined(separator: ", "))],
+                ]])
+                messages.append(["role": "assistant", "content": [["type": "text", "text": turn.reply ?? ""]]])
+                return .answered
+            }
+        }
+
         do {
             // The home comes from Home Assistant (MCP), Yandex Smart Home, or both.
             let mcp = URL(string: (defaults.string(forKey: "haURL") ?? "") + "/api/mcp")
@@ -110,12 +137,13 @@ import SwiftData
             }
             let claude = claude
 
-            if newChat {
+            if toolsChat != chatID {
                 let t = clock.now
                 let homeTools = (try await mcp?.claudeTools() ?? []) + (yandex == nil ? [] : YandexHome.tools)
                 tools = homeTools + (mcp == nil ? [] : Numbers.tools + HomeDirectory.tools) + Memory.tools + Lists.tools + Alarms.tools + AppSettings.tools + Self.conversationTools + [claude.webSearchTool]
                 turn.haSeconds += (clock.now - t) / .seconds(1)
                 system = [Self.prompt, defaults.string(forKey: "houseNotes") ?? "", memory.promptBlock()].joined(separator: "\n\n")
+                toolsChat = chatID
             }
             // Send the current home state with the phrase, so Sara doesn't spend a Claude round trip on GetLiveContext.
             // The current local time: Claude doesn't know it, and timers, alarms and "tonight" need it.
