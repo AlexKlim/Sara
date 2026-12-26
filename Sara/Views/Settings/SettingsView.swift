@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage("deviceRoom") private var deviceRoom = ""
     @State private var rooms: [String] = []
     @AppStorage("speakerEntity") private var speakerEntity = ""
+    @AppStorage("echoAddress") private var echoAddress = ""
+    @AppStorage("voiceOutput") private var voiceOutput = ""
     @AppStorage("wakeEnabled") private var wakeEnabled = true
     @AppStorage("wakeWord") private var wakeWord = ""
     @AppStorage("wakeChime") private var wakeChime = false
@@ -221,11 +223,32 @@ struct SettingsView: View {
                 Text("Sara listens and answers in this language, whatever the language of the app. Google voices sound more natural where this device's voices are poor. They need a Google Cloud API key with Text-to-Speech, the first million characters a month are free. Without the internet, Sara speaks with this device.")
             }
             Section {
+                Picker("Sara's voice comes from", selection: Binding(
+                    get: { VoiceOutput.chosen(voiceOutput, speaker: speakerEntity, echo: echoAddress) },
+                    set: { voiceOutput = $0.rawValue })) {
+                    Text("This device").tag(VoiceOutput.device)
+                    if !speakerEntity.isEmpty {
+                        Text(verbatim: home.attribute(speakerEntity, "friendly_name") as? String ?? speakerEntity).tag(VoiceOutput.speaker)
+                    }
+                    if !echoAddress.trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: "Alexa (Echo)").tag(VoiceOutput.echo) }
+                }
+            } footer: {
+                Text("Where Sara's replies are heard.")
+            }
+            Section {
                 EntityRow(title: "Speaker", home: home, domains: ["media_player"],
                           allows: { !Home.platformsWithoutSpeech.contains(home.platforms[$0] ?? "") },
                           selection: Binding(get: { speakerEntity.isEmpty ? nil : speakerEntity }, set: { speakerEntity = $0 ?? "" }))
             } footer: {
                 Text("A Yandex Station reads replies itself. Other speakers need a text-to-speech engine in Home Assistant and its local network address. If the speaker fails, Sara speaks with this device.")
+            }
+            Section {
+                TextField("Echo address", text: $echoAddress, prompt: Text(verbatim: "192.168.1.20"))
+                    .keyboardType(.numbersAndPunctuation)
+                    .onSubmit { EchoSatellite.shared.use(echoAddress) }
+                if let echoStatus { Text(verbatim: echoStatus).foregroundStyle(.secondary) }
+            } footer: {
+                Text("An old Amazon Echo with echo-dot-assist in Wyoming mode: it listens for Sara's name instead of this device. For a conversation without repeating the name when the Echo itself speaks, it needs the -D option. Set it on one device only, the one that is always on.")
             }
         }
         .autocorrectionDisabled()
@@ -233,6 +256,15 @@ struct SettingsView: View {
         .task {
             await home.refresh()
             await home.loadPlatforms()
+        }
+    }
+
+    private var echoStatus: String? {
+        switch EchoSatellite.shared.status {
+        case .off: nil
+        case .connecting: String(localized: "Connecting...")
+        case .connected: String(localized: "Connected")
+        case .failed(let reason): reason
         }
     }
 

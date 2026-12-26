@@ -16,8 +16,13 @@ struct TalkView: View {
     private var lastTurn: Turn? { latestTurns.first { $0.chatID == sara.chatID } }
     private var compact: Bool { sizeClass == .compact }
 
+    /// Sara takes down a phrase, from this device's microphone or from the Echo.
+    private var listening: Bool { voice.listening || echo.listening }
+    private var heard: String { echo.listening ? echo.text : voice.text }
+    private var echo: EchoSatellite { .shared }
+
     private var stage: SaraOrb.Stage {
-        if voice.listening { return .listening }
+        if listening { return .listening }
         if sara.busy && (lastTurn?.reply ?? "").isEmpty { return .thinking }
         if sara.busy || voice.speaking { return .answering }
         return .idle
@@ -44,7 +49,7 @@ struct TalkView: View {
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 0) {
-                    if ProcessInfo.processInfo.isiOSAppOnMac { MicrophoneBar(listening: voice.listening).padding(.top, 8) }
+                    if ProcessInfo.processInfo.isiOSAppOnMac { MicrophoneBar(listening: listening).padding(.top, 8) }
                     inputBar
                 }
                 .background(Theme.deepBackground)
@@ -75,9 +80,9 @@ struct TalkView: View {
     @ViewBuilder private var exchange: some View {
         let userSize: CGFloat = compact ? 28 : 44
         VStack(spacing: 20) {
-            if voice.listening && !voice.text.isEmpty {
+            if listening && !heard.isEmpty {
                 Text("You").blockTitle()
-                Text("“\(voice.text)…”").font(.system(size: userSize, weight: .medium))
+                Text("“\(heard)…”").font(.system(size: userSize, weight: .medium))
             } else if let turn = lastTurn {
                 Text("You").blockTitle()
                 Text("“\(turn.user)”").font(.system(size: userSize, weight: .medium)).foregroundStyle(Theme.soft)
@@ -86,7 +91,7 @@ struct TalkView: View {
                     Text(reply).font(.system(size: compact ? 22 : 34)).lineSpacing(compact ? 4 : 8)
                     CenteredFlow { ForEach(turn.actions.indices, id: \.self) { actionChip(turn.actions[$0]) } }.padding(.top, 12)
                 }
-            } else if voice.listening {
+            } else if listening {
                 Text("Listening...").font(.system(size: userSize, weight: .medium)).foregroundStyle(Theme.secondary)
             }
         }
@@ -109,12 +114,12 @@ struct TalkView: View {
 
     private var inputBar: some View {
         HStack {
-            TextField("Say or type", text: voice.listening ? .constant(voice.text) : $input)
+            TextField("Say or type", text: listening ? .constant(heard) : $input)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { let text = input; input = ""; onAsk(text, false) }
-            Button(voice.listening ? "Stop" : "Speak",
-                   systemImage: voice.listening ? "stop.circle.fill" : "mic.circle.fill") {
-                if voice.listening { onAsk(voice.stop(), true) } else { Task { await voice.start() } }
+            Button(listening ? "Stop" : "Speak",
+                   systemImage: listening ? "stop.circle.fill" : "mic.circle.fill") {
+                if voice.listening { onAsk(voice.stop(), true) } else if echo.listening { echo.finish() } else { Task { await voice.start() } }
             }
             .labelStyle(.iconOnly)
             .font(.largeTitle)

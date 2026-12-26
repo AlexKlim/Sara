@@ -8,7 +8,7 @@ import Foundation
     /// Called after Sara changes how she listens or speaks, so the app restarts listening with the new values.
     static var onVoiceChange: (() -> Void)?
 
-    private static let voiceKeys: Set = ["wakeEnabled", "wakeWord", "speakerEntity"]
+    private static let voiceKeys: Set = ["wakeEnabled", "wakeWord", "speakerEntity", "voiceOutput"]
 
     /// nil: not this tool. Applies the changes and returns every setting's value, or the first error.
     static func run(_ name: String, _ args: [String: Any]) async -> String? {
@@ -50,7 +50,12 @@ import Foundation
         case "night_start_hour": return number("nightStart", 0...23)
         case "night_end_hour": return number("nightEnd", 0...23)
         case "speaker":
-            guard !value.isEmpty else { defaults.set("", forKey: "speakerEntity"); return ("speakerEntity", nil) }
+            guard !value.isEmpty else { defaults.set(VoiceOutput.device.rawValue, forKey: "voiceOutput"); return ("voiceOutput", nil) }
+            if value.lowercased() == "echo" {
+                guard !(defaults.string(forKey: "echoAddress") ?? "").isEmpty else { return (nil, "no Echo is set up in Settings") }
+                defaults.set(VoiceOutput.echo.rawValue, forKey: "voiceOutput")
+                return ("voiceOutput", nil)
+            }
             guard let states = try? await HomeAssistant.saved?.states() else { return (nil, "Home Assistant is unreachable") }
             let players = states.filter { id, state in
                 PanelItem.domain(id) == "media_player"
@@ -58,6 +63,7 @@ import Foundation
             }
             guard players.count == 1, let id = players.first?.key else { return (nil, "no single media player named \(value)") }
             defaults.set(id, forKey: "speakerEntity")
+            defaults.set(VoiceOutput.speaker.rawValue, forKey: "voiceOutput")
             return ("speakerEntity", nil)
         case "room":
             if !value.isEmpty {
@@ -77,7 +83,11 @@ import Foundation
     private static func current() -> String {
         let d = UserDefaults.standard
         func text(_ key: String) -> String { d.string(forKey: key) ?? "" }
-        let speaker = text("speakerEntity")
+        let speaker = switch VoiceOutput.current {
+        case .device: "(this device)"
+        case .speaker: text("speakerEntity")
+        case .echo: "echo"
+        }
         return """
         wake_word_listening: \(d.object(forKey: "wakeEnabled") as? Bool ?? true)
         wake_word: \(text("wakeWord").isEmpty ? "(default)" : text("wakeWord"))
@@ -86,7 +96,7 @@ import Foundation
         night_mode: \(d.object(forKey: "nightEnabled") as? Bool ?? PowerSaver.isWallPanel)
         night_start_hour: \(d.object(forKey: "nightStart") as? Int ?? 23)
         night_end_hour: \(d.object(forKey: "nightEnd") as? Int ?? 10)
-        speaker: \(speaker.isEmpty ? "(this device)" : speaker)
+        speaker: \(speaker)
         room: \(text("deviceRoom").isEmpty ? "(none)" : text("deviceRoom"))
         """
     }

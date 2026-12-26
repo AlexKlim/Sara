@@ -54,7 +54,9 @@ Sara:  Enjoy the movie!                         (the conversation closes by itse
 - The layout is built from your Home Assistant areas (or Yandex rooms) on first launch, and fully editable in Settings.
 - Live updates over the Home Assistant WebSocket API.
 
-**Voice output** on the iPad, or on a Home Assistant speaker that reads text aloud, such as a Yandex Station.
+**Voice output** on the iPad, on a Home Assistant speaker that reads text aloud, such as a Yandex Station, or on an old Amazon Echo.
+
+**An old Amazon Echo** can be Sara's microphone and speaker in the room, without Alexa and Amazon's cloud: [how to set it up](docs/echo-dot.md).
 
 English and Russian. More languages can be added in the string catalogs.
 
@@ -123,9 +125,13 @@ Sara gets the whole Yandex home (rooms, devices, state, scenarios) with every qu
 
 ### Yandex Station as Sara's voice (optional)
 
-Sara can answer through a Yandex Station (Alice's voice) instead of the iPad. Install the [Yandex Station integration](https://github.com/AlexxIT/YandexStation) in Home Assistant and use the station in **local mode**: cloud mode cuts text to 100 characters. Then pick the station in Settings > Voice > Speaker.
+Sara can answer through a Yandex Station (Alice's voice) instead of the iPad. Install the [Yandex Station integration](https://github.com/AlexxIT/YandexStation) in Home Assistant and use the station in **local mode**: cloud mode cuts text to 100 characters. Then pick the station in Settings > Voice > Speaker, and in *Sara's voice comes from* above it.
 
 The station can be interrupted too: Sara stops it when you start talking.
+
+### Amazon Echo as a microphone and speaker (optional)
+
+An old Echo Dot with [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) hears the wake word across the room and sends your phrase to Sara over the local network. Step by step: [An old Amazon Echo as Sara's ears and voice](docs/echo-dot.md).
 
 ### Build
 
@@ -156,7 +162,7 @@ The station can be interrupted too: Sara stops it when you start talking.
 | Sara | Claude API key and model, the room of this panel, house notes, how long a conversation lasts |
 | Home Assistant | Address, token, connection check |
 | Yandex Smart Home | Token, connection check |
-| Voice | Wake word, how long Sara listens after an answer, voice output (device or a speaker) |
+| Voice | Wake word, how long Sara listens after an answer, where Sara's voice comes from (this device, a speaker or an Echo), the address of an Echo |
 | Panel | Blocks, rooms, devices, weather. Build from Home Assistant or Yandex |
 | Night mode | On or off, start and end hours |
 | Memory | Everything Sara remembers, swipe to delete |
@@ -177,6 +183,7 @@ See [Anthropic pricing](https://www.anthropic.com/pricing) for current prices.
 ## Privacy
 
 - Speech is recognized **on the device**. Nothing leaves it until the wake word, or within the short window after Sara's answer.
+- With an Amazon Echo, the Echo waits for the wake word and streams what follows to this device over the local network, unencrypted. Speech is still recognized on this device.
 - What you say to Sara goes to the Claude API, and for home control to your Home Assistant or Yandex. Speech Sara decides was not for her is dropped from the conversation, the history and the memory.
 - History, memory and lists are stored on the device. Keys and tokens are in the Keychain.
 - Sara's Home Assistant user is not an administrator.

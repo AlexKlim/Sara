@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "An old Amazon Echo with echo-dot-assist in Wyoming mode: it listens for Sara's name instead of this device. For a conversation without repeating the name when the Echo itself speaks, it needs the -D option. Set it on one device only, the one that is always on." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старая колонка Amazon Echo с echo-dot-assist в режиме Wyoming: она слушает имя Сары вместо этого устройства. Чтобы продолжать разговор без имени, когда отвечает сама Echo, ей нужна опция -D. Укажи её только на одном устройстве, которое всегда включено."
+          }
+        }
+      }
+    },
+    "Sara's voice comes from" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Голос Сары"
+          }
+        }
+      }
+    },
+    "Where Sara's replies are heard." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откуда звучат ответы Сары."
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено"
+          }
+        }
+      }
+    },
+    "Connecting..." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключаюсь..."
+          }
+        }
+      }
+    },
+    "Echo address" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес колонки Echo"
+          }
+        }
+      }
+    },
     "stop, cancel, enough, thanks" : {
       "extractionState" : "stale",
       "localizations" : {
