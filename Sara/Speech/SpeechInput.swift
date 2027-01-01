@@ -20,6 +20,22 @@ import Foundation
         self.device = device
     }
 
+    /// The microphones write down a phrase live, which tells when it ends. Here its sound is recognized once more,
+    /// by a better model when there is one, the same for every microphone.
+    private func hand(_ phrase: Phrase, take: Take, name: String?) {
+        // GigaAM knows Russian and English.
+        guard ["ru", "en"].contains(Locale(identifier: SpeechLanguage.code).language.languageCode?.identifier) else { hand(phrase); return }
+        Task {
+            var phrase = phrase
+            if let heard = await GigaAM.shared.transcribe(take) {
+                let better = SpokenCommand.text(in: heard, hint: phrase.text, name: name, echo: take.echo)
+                Log.write("[giga] heard: \(heard) | live: \(phrase.text) | took: \(better.isEmpty ? "live" : better)")
+                if !better.isEmpty { phrase.text = better }
+            }
+            hand(phrase)
+        }
+    }
+
     private func hand(_ phrase: Phrase) {
         guard !phrase.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         onPhrase?(phrase)
@@ -28,21 +44,23 @@ import Foundation
     /// Connects the microphones that the settings ask for. `asleep`: none.
     func connect(asleep: Bool) {
         // Here and not in init: SwiftUI may build a second, unused SpeechInput, and the Echo is shared.
-        device.onPushToTalkEnd = { [weak self, unowned device] in self?.hand(Phrase(text: $0, source: .heard(device))) }
+        device.onPushToTalkEnd = { [weak self, unowned device] in self?.hand(Phrase(text: $0, source: .heard(device)), take: $1, name: nil) }
         // A tap on this device's microphone wins over the Echo.
         echo.isTaken = { [weak device] in device?.listening ?? false }
         echo.onWake = { [weak self, unowned echo] in self?.onWake?(echo) }
-        echo.onCommand = { [weak self, unowned echo] in self?.hand(Phrase(text: $0, source: .heard(echo, request: $1), followUp: $2)) }
+        echo.onCommand = { [weak self, unowned echo] in self?.hand(Phrase(text: $0, source: .heard(echo, request: $2), followUp: $3), take: $1, name: $3 ? nil : String(localized: "Sara")) }
+        Task { await GigaAM.shared.load() }
         let d = UserDefaults.standard
         let address = (d.string(forKey: "echoAddress") ?? "").trimmingCharacters(in: .whitespaces)
         echo.use(asleep ? "" : address)
         // With an Echo, only the Echo listens for the name: two microphones would compete for the same phrase.
         guard d.object(forKey: "wakeEnabled") as? Bool ?? true, !asleep, address.isEmpty else { device.stopListening(); return }
         let word = (d.string(forKey: "wakeWord") ?? "").trimmingCharacters(in: .whitespaces)
+        let name = word.isEmpty ? String(localized: "Sara") : word
         Task {
-            await device.listen(for: word.isEmpty ? String(localized: "Sara") : word,
+            await device.listen(for: name,
                                 onWake: { [weak self, unowned device] in self?.onWake?(device) },
-                                onCommand: { [weak self, unowned device] in self?.hand(Phrase(text: $0, source: .heard(device), followUp: $1)) })
+                                onCommand: { [weak self, unowned device] in self?.hand(Phrase(text: $0, source: .heard(device), followUp: $2), take: $1, name: $2 ? nil : name) })
         }
     }
 

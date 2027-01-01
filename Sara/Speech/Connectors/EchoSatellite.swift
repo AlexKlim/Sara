@@ -11,8 +11,8 @@ import Speech
     enum Status: Equatable { case off, connecting, connected, failed(String) }
     private(set) var status = Status.off
 
-    /// A phrase said to the Echo, the number of the request to answer, and whether it came without the name.
-    @ObservationIgnored var onCommand: ((String, Int, Bool) -> Void)?
+    /// A phrase said to the Echo with its sound, the number of the request to answer, and whether it came without the name.
+    @ObservationIgnored var onCommand: ((String, Take, Int, Bool) -> Void)?
     /// The Echo heard the name and takes down a phrase.
     @ObservationIgnored var onWake: (() -> Void)?
     /// This device already takes down the same phrase: the Echo stays quiet.
@@ -276,6 +276,7 @@ import Speech
     /// The phrase is over: hands it over, or ends the request when nothing was said.
     func finish() {
         guard phase == .listening else { return }
+        let take = feed.takeAudio()
         endRecognition()
         let level = soundCount > 0 ? 10 * log10(max(soundEnergy / Double(soundCount), 1e-10)) : -100
         Log.write("[echo] phrase: \(text.count) characters, \(soundCount) samples, \(Int(level)) dB")
@@ -285,7 +286,7 @@ import Speech
         send("voice-stopped")
         listenForName()
         holdOpen()
-        onCommand?(text, request, followUpUntil != nil && !named)
+        onCommand?(text, take, request, followUpUntil != nil && !named)
     }
 
     /// The Echo gives up after 30 s in one state: switch it back and forth before that.

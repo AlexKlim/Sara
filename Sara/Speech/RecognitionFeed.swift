@@ -12,13 +12,32 @@ final class RecognitionFeed: @unchecked Sendable {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var detector: WakeWordDetector?
     private var recent: [AVAudioPCMBuffer] = []
+    /// The sound the current (or last) request has got.
+    private var take = Take()
 
     /// `preroll`: the request first gets the last 1.5 s, so it hears the wake word and what came right after it.
     func set(_ request: SFSpeechAudioBufferRecognitionRequest?, preroll: Bool = false) {
         lock.withLock {
-            if preroll, let request { recent.forEach(request.append) }
+            if let request {
+                take = Take()
+                if preroll { recent.forEach { request.append($0); record($0) } }
+            }
             self.request = request
         }
+    }
+
+    /// The sound of the phrase that just ended. Call it before the next request starts.
+    func takeAudio() -> Take {
+        lock.withLock {
+            defer { take = Take() }
+            return take
+        }
+    }
+
+    /// The first channel is the voice.
+    private func record(_ buffer: AVAudioPCMBuffer) {
+        guard let samples = buffer.floatChannelData?[0] else { return }
+        take.append(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)), rate: buffer.format.sampleRate)
     }
 
     func set(detector: WakeWordDetector?) {
@@ -38,6 +57,7 @@ final class RecognitionFeed: @unchecked Sendable {
                     recent.removeFirst()
                 }
             }
+            if self.request != nil { record(buffer) }
             return (self.request, self.detector)
         }
         request?.append(buffer)
