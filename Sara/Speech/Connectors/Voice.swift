@@ -191,6 +191,9 @@ import Speech
         externalUntil = max(externalUntil, .now) + seconds
     }
 
+    /// The other speaker failed: it is not reading after all.
+    func endExternal() { externalUntil = .distantPast }
+
     // MARK: Speech out
 
     /// A short two-note chime: Sara heard her name and listens to the command.

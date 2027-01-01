@@ -1,5 +1,5 @@
 // Self-check for WyomingMessage: what is encoded reads back, also when it arrives in pieces. Run from the repo root:
-// swiftc -parse-as-library -o /tmp/wyomingcheck Sara/Speech/WyomingMessage.swift Checks/WyomingMessageCheck.swift && /tmp/wyomingcheck
+// swiftc -parse-as-library -o /tmp/wyomingcheck Sara/Speech/Connectors/WyomingMessage.swift Checks/WyomingMessageCheck.swift && /tmp/wyomingcheck
 import Foundation
 
 @main
