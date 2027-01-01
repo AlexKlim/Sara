@@ -5,11 +5,6 @@ import Foundation
 extension Voice: Microphone, Speaker {
     var showsListening: Bool { false }
 
-    func finishPhrase() {
-        let phrase = stop()
-        onPushToTalkEnd?(phrase)
-    }
-
     func working(on request: Int) { keepListening() }
 
     func done(_ request: Int, _ outcome: Sara.Outcome, followUp seconds: Double) {

@@ -15,7 +15,7 @@ import Speech
     /// Stops a Home Assistant speaker when the user interrupts it.
     var onStopExternal: (() -> Void)?
     /// A phrase after a tap on the microphone ended with a pause.
-    var onPushToTalkEnd: ((String) -> Void)?
+    var onPushToTalkEnd: ((String, Take) -> Void)?
     private var playing = false
     /// A Home Assistant speaker is (probably) reading Sara's answer until then.
     private var externalUntil = Date.distantPast
@@ -46,8 +46,8 @@ import Speech
     /// Other wake words have no model: recognition runs all the time and looks for them in the text.
     private var detector: WakeWordDetector?
     private var onWake: (() -> Void)?
-    /// The command, and whether it came without the wake word (a follow-up).
-    private var onCommand: ((String, Bool) -> Void)?
+    /// The command, its sound, and whether it came without the wake word (a follow-up).
+    private var onCommand: ((String, Take, Bool) -> Void)?
     private var heardWakeWord = false
     /// This recognition overlapped Sara's voice: words she said are filtered out as echo.
     private var heardSara = false
@@ -99,7 +99,7 @@ import Speech
     // MARK: Wake word and follow-ups
 
     /// Listens all the time. On the wake word calls `onWake`; after a pause, `onCommand` with the rest of the phrase.
-    func listen(for word: String, onWake: @escaping () -> Void, onCommand: @escaping (String, Bool) -> Void) async {
+    func listen(for word: String, onWake: @escaping () -> Void, onCommand: @escaping (String, Take, Bool) -> Void) async {
         wakeWord = word.lowercased()
         if ["сара", "sara"].contains(wakeWord) {
             if detector == nil {
@@ -555,18 +555,27 @@ import Speech
         }
     }
 
+    /// The user ended the phrase with a button, or a pause did after a tap on the microphone.
+    func finishPhrase() {
+        let take = takeAudio(), phrase = stop()
+        if !phrase.isEmpty { onPushToTalkEnd?(phrase, take) }
+    }
+
+    private func takeAudio() -> Take {
+        var take = feed.takeAudio()
+        if heardSara { take.echo = spokenWords }
+        return take
+    }
+
     /// Hands over the command (if any) and listens for the next wake word.
     private func finish() {
-        if pushToTalk {
-            let phrase = stop()
-            if !phrase.isEmpty { onPushToTalkEnd?(phrase) }
-            return
-        }
+        if pushToTalk { finishPhrase(); return }
+        let take = takeAudio()
         let command = listening ? text : ""
         let followUp = !heardWakeWord
         listening = false
         begin()
-        if !command.isEmpty { onCommand?(command, followUp) }
+        if !command.isEmpty { onCommand?(command, take, followUp) }
     }
 
     private static func words(_ text: String) -> Set<String> {
