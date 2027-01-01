@@ -216,7 +216,9 @@ Sara/
 ├── App/          the app and the root screen
 ├── Assistant/    Sara (Claude tool loop, chat window, memory review), memory, lists, timers
 ├── Home/         Home Assistant (MCP, REST, WebSocket), Yandex Smart Home, live home state
-├── Speech/       wake word, speech recognition, voice output, echo cancellation
+├── Speech/       what Sara hears (SpeechInput) and says (SpeechOutput): one way in, one way out
+│   └── Connectors/  microphones and speakers: this device, an Echo, a Home Assistant speaker
+├── Conversation/ from a phrase to its answer: queue, barge-in, music pause
 ├── Services/     Claude API, Keychain
 ├── Models/       stored data and the panel layout
 ├── Views/        Panel, Talk (conversation, history, lists), Settings

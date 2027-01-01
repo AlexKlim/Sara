@@ -3,28 +3,24 @@ import SwiftUI
 
 /// Talking to Sara: what she is doing right now, the last phrase and her answer.
 struct TalkView: View {
-    let sara: Sara
-    let voice: Voice
-    /// Sends a phrase to Sara. The flag says whether it was spoken (then the answer is spoken too).
-    let onAsk: (String, Bool) -> Void
+    let conversation: Conversation
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Query(Turn.latest) private var latestTurns: [Turn]
-    @State private var input = ""
+    @State private var draft = ""
 
     private var lastTurn: Turn? { latestTurns.first { $0.chatID == sara.chatID } }
     private var compact: Bool { sizeClass == .compact }
 
-    /// Sara takes down a phrase, from this device's microphone or from the Echo.
-    private var listening: Bool { voice.listening || echo.listening }
-    private var heard: String { echo.listening ? echo.text : voice.text }
-    private var echo: EchoSatellite { .shared }
+    private var sara: Sara { conversation.sara }
+    private var input: SpeechInput { conversation.input }
+    private var listening: Bool { input.listening }
 
     private var stage: SaraOrb.Stage {
         if listening { return .listening }
         if sara.busy && (lastTurn?.reply ?? "").isEmpty { return .thinking }
-        if sara.busy || voice.speaking { return .answering }
+        if sara.busy || conversation.speaking { return .answering }
         return .idle
     }
 
@@ -80,9 +76,9 @@ struct TalkView: View {
     @ViewBuilder private var exchange: some View {
         let userSize: CGFloat = compact ? 28 : 44
         VStack(spacing: 20) {
-            if listening && !heard.isEmpty {
+            if listening && !input.text.isEmpty {
                 Text("You").blockTitle()
-                Text("“\(heard)…”").font(.system(size: userSize, weight: .medium))
+                Text("“\(input.text)…”").font(.system(size: userSize, weight: .medium))
             } else if let turn = lastTurn {
                 Text("You").blockTitle()
                 Text("“\(turn.user)”").font(.system(size: userSize, weight: .medium)).foregroundStyle(Theme.soft)
@@ -114,12 +110,12 @@ struct TalkView: View {
 
     private var inputBar: some View {
         HStack {
-            TextField("Say or type", text: listening ? .constant(heard) : $input)
+            TextField("Say or type", text: listening ? .constant(input.text) : $draft)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit { let text = input; input = ""; onAsk(text, false) }
+                .onSubmit { let text = draft; draft = ""; input.type(text) }
             Button(listening ? "Stop" : "Speak",
                    systemImage: listening ? "stop.circle.fill" : "mic.circle.fill") {
-                if voice.listening { onAsk(voice.stop(), true) } else if echo.listening { echo.finish() } else { Task { await voice.start() } }
+                input.toggle()
             }
             .labelStyle(.iconOnly)
             .font(.largeTitle)

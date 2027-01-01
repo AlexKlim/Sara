@@ -400,6 +400,13 @@ import Speech
         }
     }
 
+    /// Drops an announcement. An answer is cut by the Echo itself, when it hears the name.
+    func stopSpeaking() {
+        guard phase == .idle, playing else { return }
+        request += 1
+        stopPlaying()
+    }
+
     private func stopPlaying() {
         guard playing else { return }
         playing = false

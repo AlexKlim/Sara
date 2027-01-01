@@ -70,7 +70,7 @@ While an Echo address is set, the iPad itself doesn't listen for the wake word, 
 ## Good to know
 
 - How long the Echo listens after an answer is the same setting as for the iPad: Settings > Voice.
-- At night the iPad and the speaker stay silent. The Echo still answers what was said to it.
+- At night the Echo stays silent too: Sara does what was said to it and answers in text on the iPad.
 - "The washer is done" and other announcements also come from the Echo when it is chosen. If it is busy or offline, the iPad says them.
 - The Wyoming connection has no password or encryption. Keep the Echo on a home network you trust, and don't open its ports to the internet.
 

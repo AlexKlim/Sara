@@ -42,6 +42,7 @@ import SwiftData
     /// Streamed text not spoken yet: it is spoken sentence by sentence.
     private var unspoken = ""
     private var spokeThisTurn = false
+    private var gate = ReplyGate()
 
     /// Base system prompt. The owner's house notes and the memory are appended to it.
     static let prompt = resource("SystemPrompt", "md")
@@ -91,6 +92,7 @@ import SwiftData
         speakBySentence = bySentence
         unspoken = ""
         spokeThisTurn = false
+        gate = ReplyGate()
         busy = true
         status = String(localized: "Thinking...")
         defer {
@@ -206,7 +208,16 @@ import SwiftData
                 }
                 let calls = content.filter { $0["type"] as? String == "tool_use" }
                 if calls.isEmpty {
-                    finish(turn, Claude.text(of: response))
+                    show(gate.release(), in: turn)
+                    // Text before a web search is a note, not a part of the answer.
+                    let search = content.lastIndex { $0["type"] as? String == "web_search_tool_result" }
+                    var reply = Claude.text(of: ["content": Array(content[(search.map { $0 + 1 } ?? 0)...])])
+                    if reply.isEmpty {
+                        // Claude answered before its last tool call and had nothing to add.
+                        reply = turn.reply ?? gate.note
+                        if turn.reply == nil { unspoken = reply }
+                    }
+                    finish(turn, reply)
                     return .answered
                 }
                 let names = calls.compactMap { $0["name"] as? String }
@@ -277,21 +288,31 @@ import SwiftData
         }
     }
 
-    /// Shows streamed text right away, speaks it sentence by sentence, and tells when Sara searches the web.
+    /// Shows streamed text and speaks it sentence by sentence once it is clear that it is the answer, and tells when Sara searches the web.
     private func handle(_ event: [String: Any], turn: Turn) {
         if Self.isText(event), let text = (event["delta"] as? [String: Any])?["text"] as? String {
-            turn.reply = (turn.reply ?? "") + text
-            unspoken += text
-            // Speak every finished sentence. "22.8" is not a sentence end: a space or new line must follow.
-            while speakBySentence, let end = unspoken.range(of: #"[.!?…]+\s|\n"#, options: .regularExpression) {
-                say(String(unspoken[..<end.upperBound]))
-                unspoken.removeSubrange(..<end.upperBound)
-            }
+            show(gate.add(text), in: turn)
+        } else if event["type"] as? String == "message_start" {
+            gate.start()
         } else if event["type"] as? String == "content_block_start",
                   let block = event["content_block"] as? [String: Any],
-                  block["type"] as? String == "server_tool_use", block["name"] as? String == "web_search" {
+                  let type = block["type"] as? String, ["tool_use", "server_tool_use"].contains(type) {
+            let note = gate.toolCall()
+            if note > 0 { Log.write("[claude] note before a tool call not spoken: \(note) characters") }
+            guard type == "server_tool_use", block["name"] as? String == "web_search" else { return }
             status = String(localized: "Searching the web...")
             if !spokeThisTurn { say(String(localized: "Let me look it up.")) }
+        }
+    }
+
+    private func show(_ text: String, in turn: Turn) {
+        guard !text.isEmpty else { return }
+        turn.reply = (turn.reply ?? "") + text
+        unspoken += text
+        // Speak every finished sentence. "22.8" is not a sentence end: a space or new line must follow.
+        while speakBySentence, let end = unspoken.range(of: #"[.!?…]+\s|\n"#, options: .regularExpression) {
+            say(String(unspoken[..<end.upperBound]))
+            unspoken.removeSubrange(..<end.upperBound)
         }
     }
 
