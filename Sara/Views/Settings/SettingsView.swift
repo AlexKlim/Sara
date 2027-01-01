@@ -222,6 +222,7 @@ struct SettingsView: View {
             } footer: {
                 Text("Sara listens and answers in this language, whatever the language of the app. Google voices sound more natural where this device's voices are poor. They need a Google Cloud API key with Text-to-Speech, the first million characters a month are free. Without the internet, Sara speaks with this device.")
             }
+            VoiceModelSection()
             Section {
                 Picker("Sara's voice comes from", selection: Binding(
                     get: { VoiceOutput.chosen(voiceOutput, speaker: speakerEntity, echo: echoAddress) },

@@ -11,6 +11,66 @@
         }
       }
     },
+    "Delete the model" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить модель"
+          }
+        }
+      }
+    },
+    "Download the model (%@)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать модель (%@)"
+          }
+        }
+      }
+    },
+    "Downloading: %lld%%" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачивается: %lld%%"
+          }
+        }
+      }
+    },
+    "GigaAM v4 by Sber, for Russian and English. It runs on this device and hears every finished phrase again, so Sara makes fewer mistakes, also with the TV on. Keep Sara open while it downloads." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GigaAM v4 от Сбера, для русского и английского. Работает на этом устройстве и слушает каждую законченную фразу ещё раз, поэтому Сара реже ошибается, в том числе при включённом телевизоре. Не закрывайте Сару, пока модель скачивается."
+          }
+        }
+      }
+    },
+    "More accurate recognition" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точное распознавание"
+          }
+        }
+      }
+    },
+    "Preparing the model..." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готовлю модель..."
+          }
+        }
+      }
+    },
     "Sara's voice comes from" : {
       "localizations" : {
         "ru" : {

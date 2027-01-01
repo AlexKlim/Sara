@@ -129,6 +129,10 @@ Sara can answer through a Yandex Station (Alice's voice) instead of the iPad. In
 
 The station can be interrupted too: Sara stops it when you start talking.
 
+### More accurate speech recognition (optional)
+
+For Russian and English, Sara can recognize each finished phrase again with Sber's [GigaAM v4](https://github.com/salute-developers/GigaAM) (MIT), on the device. On 154 recorded household commands in Russian it made 2.0% word errors, against 9.2% for Apple's recognizer. Download it in Settings > Voice (448 MB). Without it, Sara uses Apple's recognizer alone. The model is a file of the [model-gigaam-v4 release](https://github.com/AlexKlim/Sara/releases/tag/model-gigaam-v4), converted to Core ML and not retrained.
+
 ### Amazon Echo as a microphone and speaker (optional)
 
 An old Echo Dot with [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) hears the wake word across the room and sends your phrase to Sara over the local network. Step by step: [An old Amazon Echo as Sara's ears and voice](docs/echo-dot.md).
@@ -182,7 +186,7 @@ See [Anthropic pricing](https://www.anthropic.com/pricing) for current prices.
 
 ## Privacy
 
-- Speech is recognized **on the device**. Nothing leaves it until the wake word, or within the short window after Sara's answer.
+- Speech is recognized **on the device**, also with the GigaAM model. Nothing leaves it until the wake word, or within the short window after Sara's answer.
 - With an Amazon Echo, the Echo waits for the wake word and streams what follows to this device over the local network, unencrypted. Speech is still recognized on this device.
 - What you say to Sara goes to the Claude API, and for home control to your Home Assistant or Yandex. Speech Sara decides was not for her is dropped from the conversation, the history and the memory.
 - History, memory and lists are stored on the device. Keys and tokens are in the Keychain.
