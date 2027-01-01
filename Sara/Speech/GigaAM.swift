@@ -3,7 +3,7 @@ import CoreML
 
 /// Recognizes a finished phrase on the device with Sber's GigaAM v4 (MIT, Russian and English), converted to Core ML.
 /// On 154 household commands, many with the TV on, it made 2.0% word errors against 9.2% for Apple's recognizer.
-/// The model is not in the repository (460 MB): without it in Library/VoiceModels/GigaAM-v4, Apple's text is used.
+/// `VoiceModel` downloads it. Without it, Apple's text is used.
 actor GigaAM {
     static let shared = GigaAM()
     private static let blank = 1024
@@ -19,8 +19,8 @@ actor GigaAM {
     func load() {
         guard !tried else { return }
         tried = true
-        let models = URL.libraryDirectory.appending(path: "VoiceModels/GigaAM-v4")
-        guard FileManager.default.fileExists(atPath: models.appending(path: "GigaEncoder.mlmodelc").path) else { return }
+        guard VoiceModel.isInstalled else { return }
+        let models = VoiceModel.folder
         do {
             let start = Date.now
             let fast = MLModelConfiguration(), cpu = MLModelConfiguration()
@@ -37,6 +37,14 @@ actor GigaAM {
             encoder = nil
             Log.write("[giga] not loaded: \(error)")
         }
+    }
+
+    /// The model was downloaded or deleted.
+    func reload() {
+        encoder = nil
+        step = nil
+        tried = false
+        load()
     }
 
     /// Nil without the model or when it fails.
